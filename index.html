@@ -1,0 +1,2013 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Resolume Remote</title>
+<style>
+  :root {
+    --bg: #0d0f12; --panel: #161a1f; --panel2: #1e232a; --line: #2a3038;
+    --text: #e8ecf1; --dim: #8a94a3; --accent: #3ddc97; --accent2: #2bb37a;
+    --warn: #ffb347; --danger: #ff5c6c; --preview: #4aa3ff;
+    --tile: 92px; --radius: 10px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; min-height: 44px; touch-action: manipulation; user-select: none; cursor: pointer; }
+  button:active { transform: scale(.96); filter: brightness(1.3); }
+  input { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; width: 100%; }
+
+  header { position: sticky; top: 0; z-index: 10; background: rgba(13,15,18,.95); backdrop-filter: blur(8px);
+    padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); flex: none; }
+  .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .dot.wait { background: var(--warn); }
+  header h1 { font-size: 16px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .bpm { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; }
+  header button { padding: 6px 12px; }
+  header button.on { background: var(--accent); color: #031; }
+
+  /* what is wrong, in words, always on screen */
+  #bar { display: none; position: sticky; top: 0; z-index: 12; width: 100%; border: 0; border-radius: 0; padding: 12px 14px; text-align: left; font-weight: 600; background: var(--danger); color: #200; }
+  #bar.show { display: block; }
+  #bar.demo { background: var(--warn); }
+  #bar.wait { background: var(--panel2); color: var(--dim); }
+  #bar.hit { animation: hit .35s; }
+  @keyframes hit { 40% { background: #fff; } }
+  body.off #grid, body.off #columns, body.off #decks, body.off #layerCards, body.off #view-master, body.off .dock .row, body.off #view-custom:not(.editing) .cgrid { opacity: .4; filter: grayscale(.8); }
+  #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 130px); transform: translateX(-50%); z-index: 40; max-width: 90vw; padding: 10px 16px; border-radius: 10px;
+    background: #fff; color: #111; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.show { opacity: 1; }
+  #live { display: none; background: #000; border-bottom: 1px solid var(--line); text-align: center; color: var(--dim); font-size: 12px; }
+  #live.on { display: block; }
+  #live img { display: block; margin: 0 auto; max-width: 100%; max-height: 24vh; }
+  #live span:not(:empty) { display: block; padding: 10px; }
+  .holdfill { position: relative; overflow: hidden; }
+  .holdfill::after { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.45); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+  .holdfill.arming::after { transform: scaleX(1); transition: transform .6s linear; }
+
+  main { padding: 10px 0 calc(env(safe-area-inset-bottom) + 150px); }
+  .view { display: none; } .view.active { display: block; }
+
+  /* decks + columns */
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px 10px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
+  .chip.sel { background: var(--accent); color: #062; border-color: var(--accent); font-weight: 600; }
+  .col-btn { flex: none; width: var(--tile); padding: 8px 4px; font-size: 12px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .colrow { display: flex; gap: 8px; padding-right: 12px; }
+  .colrow .chips { flex: 1; min-width: 0; padding-right: 0; }
+  .colrow > button { flex: none; width: 52px; padding: 0; margin-bottom: 10px; font-size: 18px; }
+  .colrow > button:first-child { margin-left: 12px; }
+  .col-btn.live { border-color: var(--accent); color: var(--accent); }
+  .section-label { padding: 4px 12px 6px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+
+  /* clip grid */
+  .layer-row { border-top: 1px solid var(--line); padding: 8px 0 10px; }
+  .layer-head { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
+  .layer-head .name { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .layer-head .name.bypassed { color: var(--dim); text-decoration: line-through; }
+  .layer-head button { padding: 5px 14px; font-size: 12px; }
+  .layer-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .layer-head .now { color: var(--accent); font-size: 12px; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .layer-head .now.away { color: var(--warn); }
+  .layer-head .left { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .layer-head .left.stopped { color: var(--warn); }
+  .layer-head .t { display: none; min-width: 44px; padding: 0; font-size: 16px; }
+  .layer-head.timed .t { display: block; }
+  .clips { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .clips::-webkit-scrollbar { display: none; }
+  .clip { flex: none; width: var(--tile); scroll-snap-align: start; padding: 0; overflow: hidden;
+    border-radius: var(--radius); border: 2px solid var(--line); background: var(--panel); position: relative; }
+  .clip .thumb { width: 100%; aspect-ratio: 16/9; background: #000 center/cover no-repeat; display: block; }
+  .clip .label { display: block; padding: 4px 6px; font-size: 11px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; text-align: left; }
+  .clip.empty { opacity: .35; border-style: dashed; }
+  .clip.empty .thumb { background: var(--panel2); }
+  .clip.connected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px rgba(61,220,151,.35); }
+  .clip.connected .label { background: var(--accent); color: #031; font-weight: 600; }
+  .clip.previewing { border-color: var(--preview); }
+
+  /* layers / master */
+  .card { margin: 0 12px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .card h3 { margin: 0 0 10px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .card h3 span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  .slide { touch-action: pan-y; cursor: ew-resize; }
+  .slide input[type=range] { pointer-events: none; }
+  .row label { width: 64px; color: var(--dim); font-size: 12px; flex: none; }
+  .row .val { width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); font-size: 12px; flex: none; }
+  .toggle.on { background: var(--warn); color: #000; border-color: var(--warn); }
+  .toggle.solo.on { background: var(--preview); border-color: var(--preview); }
+  .grow { flex: 1; }
+  .big { padding: 18px; font-size: 16px; font-weight: 600; }
+  .danger { background: rgba(255,92,108,.15); border-color: var(--danger); color: var(--danger); }
+  .tap { background: rgba(61,220,151,.12); border-color: var(--accent); color: var(--accent); }
+  .tempo-num { font-size: 40px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; margin: 4px 0 10px; }
+
+  /* range */
+  input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; padding: 0; border: 0; height: 36px; flex: 1; }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px;
+    background: linear-gradient(90deg, var(--accent) var(--p,0%), var(--panel2) var(--p,0%)); }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--panel2); }
+  input[type=range]::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--accent); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px;
+    border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; }
+
+  /* bottom dock */
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: rgba(13,15,18,.97);
+    border-top: 1px solid var(--line); padding: 8px 12px calc(env(safe-area-inset-bottom) + 6px); backdrop-filter: blur(8px); }
+  .dock .row + .row { margin-top: 4px; }
+  nav { display: flex; gap: 6px; margin-top: 6px; }
+  nav button { flex: 1; padding: 10px 4px; border-radius: 8px; background: transparent; border-color: transparent; color: var(--dim); }
+  nav button.active { background: var(--panel2); border-color: var(--line); color: var(--text); font-weight: 600; }
+
+  /* connect sheet */
+  .sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.7); display: none; align-items: flex-end; }
+  .sheet.open { display: flex; }
+  .sheet .inner { width: 100%; background: var(--panel); border-radius: 16px 16px 0 0; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet p { color: var(--dim); margin: 0 0 14px; font-size: 13px; }
+  .sheet .fields { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 12px; }
+  .sheet .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .primary { background: var(--accent); color: #031; border-color: var(--accent); font-weight: 700; }
+  .err { color: var(--danger); font-size: 12px; min-height: 16px; margin-bottom: 8px; }
+  .empty-state { color: var(--dim); text-align: center; padding: 48px 24px; }
+
+  /* custom pages */
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 0 12px 10px; }
+  .toolbar .chips { padding: 0; flex: 1; }
+  .editbar { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 12px; }
+  .editbar button { padding: 7px 10px; font-size: 12px; min-height: 36px; }
+  .cgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 74px; gap: 8px; padding: 0 12px; }
+  .w { --c: #8a94a3; position: relative; min-width: 0; border-radius: 12px; border: 2px solid var(--c);
+    background: var(--panel); background: color-mix(in srgb, var(--c) 22%, var(--panel)); overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: 6px; user-select: none; cursor: pointer; touch-action: pan-x pan-y; }
+  .w:focus-visible, button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+  .w:active { filter: brightness(1.3); }
+  .wlabel { position: relative; max-width: 100%; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .w.live, .w.on { background: var(--c); color: #000; box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
+  .w.missing { opacity: .4; border-style: dashed; }
+  .t-clip { padding: 0; justify-content: flex-end; }
+  .t-clip .wthumb { position: absolute; inset: 0; background: #000 center/cover no-repeat; }
+  .t-clip .wlabel { width: 100%; padding: 3px 6px; font-size: 11px; background: rgba(0,0,0,.65); color: var(--text); }
+  .t-clip.live .wlabel { background: var(--c); color: #000; }
+  .t-fader { align-items: stretch; padding: 4px 10px; cursor: default; }
+  .t-fader:active { filter: none; }
+  .t-fader .wlabel { font-size: 11px; color: var(--dim); text-align: left; }
+  .t-fader input[type=range] { --accent: var(--c); }
+  .t-text { background: transparent; border-color: transparent; color: var(--c); cursor: default; align-items: flex-start; }
+  .t-text .wlabel { font-size: 15px; }
+  .t-bpm { cursor: default; }
+  .bpmrow { display: flex; align-items: center; gap: 6px; width: 100%; }
+  .bpmrow button { flex: none; padding: 0; min-width: 40px; }
+  .bpmval { flex: 1; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .editing .w > * { pointer-events: none; }
+  .editing .w { outline: 2px dashed rgba(255,255,255,.35); outline-offset: 2px; cursor: pointer; }
+  .w.add { border: 2px dashed var(--line); background: transparent; color: var(--dim); font-size: 15px; outline: none; }
+  .w { -webkit-touch-callout: none; }
+  .w.held { background: var(--c); color: #000; transform: scale(.96); }
+  .t-hold { touch-action: none; }
+  .t-knob { padding: 4px; justify-content: space-between; touch-action: pan-x; cursor: ns-resize; }
+  .t-knob:active { filter: none; }
+  .t-knob svg { flex: 1; min-height: 0; width: 100%; overflow: visible; }
+  .t-knob circle { fill: none; stroke-width: 10; stroke-linecap: round; transform: rotate(135deg); transform-origin: 50% 50%; }
+  .kbg { stroke: rgba(255,255,255,.12); stroke-dasharray: 75 100; }
+  .kfg { stroke: var(--c); }
+  .kt { fill: var(--text); font: 600 20px system-ui, sans-serif; }
+  .t-knob .wlabel { font-size: 11px; }
+  .form .hint { color: var(--dim); font-size: 12px; margin-top: -4px; }
+  .gal { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; margin-bottom: 8px; padding: 12px; }
+  .gal b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .gal span { color: var(--dim); font-size: 12px; }
+  .gal .gi { font-size: 26px; flex: none; width: 36px; text-align: center; }
+  .gal.done { border-color: var(--accent); }
+
+  /* grid layout, vertical faders, drag & resize */
+  .cgrid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); min-width: var(--minw, 0); }
+  .cgrid.many { gap: 4px; } .many .bpmrow { gap: 2px; } .many .t-bpm { padding: 0 2px; } .many .bpmrow button { min-width: 22px; } .many .bpmval { font-size: 13px; }
+  .cgrid.fit { grid-auto-rows: minmax(0, 1fr); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
+  .t-vfader { padding: 4px; gap: 3px; justify-content: space-between; cursor: ns-resize; touch-action: pan-x; }
+  .t-vfader:active { filter: none; }
+  .vtrack { position: relative; flex: 1; width: 100%; min-height: 0; border-radius: 6px; background: rgba(0,0,0,.4); overflow: hidden; }
+  .vfill { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--c) 40%, transparent); }
+  .vcap { position: absolute; left: 2px; right: 2px; height: 10px; transform: translateY(50%); border-radius: 4px;
+    background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .vval { font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .t-vfader { align-items: center; } .t-vfader .wlabel { font-size: 11px; text-align: center; color: var(--text); }
+  .rs { display: none; }
+  .editing .w { touch-action: none; }
+  .editing .w > .rs { display: block; pointer-events: auto; position: absolute; right: 0; bottom: 0; width: 22px; height: 22px;
+    cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.75) 50%); }
+  .w.dragging { opacity: .8; z-index: 5; outline: 2px solid #fff; }
+  .w.bad { outline: 2px solid var(--danger) !important; }
+  .editbar select { width: auto; padding: 6px 8px; font-size: 12px; }
+  .editbar label { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .syncnote { color: var(--dim); font-size: 11px; padding: 0 12px 8px; }
+  .syncnote.bad { color: var(--warn); }
+
+  /* full-screen performance mode */
+  #perfExit { display: none; position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 30; padding: 4px 18px; opacity: .6; font-size: 12px; min-height: 40px; }
+  body.perf header, body.perf .dock, body.perf .toolbar, body.perf .editbar, body.perf .syncnote { display: none; }
+  body.perf main { padding: 6px 0 44px; }
+  body.perf #perfExit { display: block; }
+
+  /* laptop designer: phone-sized preview + side panel */
+  .device { position: relative; overflow-x: auto; overflow-y: hidden; }
+  body.designer main { padding-right: 400px; }
+  body.designer .device { width: var(--dw); height: var(--dh); margin: 0 auto 20px; padding: 8px 0; overflow: auto;
+    border: 10px solid #000; outline: 2px solid var(--line); border-radius: 26px; background: var(--bg); }
+  body.designer #edSheet { left: auto; width: 390px; background: none; align-items: stretch; }
+  body.designer #edSheet .inner { border-radius: 0; max-height: none; border-left: 1px solid var(--line); }
+  body.designer .dock { right: 400px; }
+
+  /* editor sheets */
+  .sheet .inner { max-height: 88vh; overflow-y: auto; }
+  .form { display: grid; gap: 12px; margin-bottom: 14px; }
+  .form .f { display: grid; gap: 5px; font-size: 12px; color: var(--dim); }
+  select { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch { width: 34px; height: 34px; border-radius: 50%; padding: 0; border: 3px solid transparent; }
+  .swatch.sel { border-color: #fff; }
+  .seg { display: flex; gap: 6px; }
+  .seg button { flex: 1; padding: 8px; }
+  .seg button.sel { background: var(--accent); color: #031; border-color: var(--accent); font-weight: 700; }
+  .actions4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+  .actions4 button { padding: 9px 4px; font-size: 12px; }
+  textarea { font: 12px ui-monospace, monospace; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 8px; width: 100%; height: 180px; padding: 8px; margin-bottom: 8px; }
+
+  /* phone on its side: the height goes to the controls */
+  @media (max-height: 480px) and (orientation: landscape) {
+    header, .dock .row { display: none; }
+    main { padding: 6px 0 56px; } .toolbar { padding-bottom: 6px; }
+    .dock { padding: 2px 12px; } nav { margin: 0; } #live img { max-height: 40vh; }
+  }
+  @media (min-width: 700px) { :root { --tile: 120px; } .cgrid { grid-auto-rows: 90px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="dot"></div>
+  <h1 id="title">Resolume Remote</h1>
+  <span class="bpm" id="hdrBpm"></span>
+  <button id="btnLive" aria-label="Show the live picture" aria-pressed="false">📺</button>
+  <button id="btnConn" aria-label="Connection settings">⚙</button>
+</header>
+<button id="bar" role="status"></button>
+<div id="live"><img alt="Live picture from Resolume"><span></span></div>
+<div id="toast" role="status"></div>
+
+<main>
+  <section class="view active" id="view-clips">
+    <div class="chips" id="decks"></div>
+    <div class="section-label">Columns</div>
+    <div class="colrow">
+      <button id="colPrev" aria-label="Previous column">◀</button>
+      <div class="chips" id="columns" data-sc="cols"></div>
+      <button id="colNext" class="primary" aria-label="Next column">▶</button>
+    </div>
+    <div id="grid"></div>
+  </section>
+
+  <section class="view" id="view-custom">
+    <div class="toolbar">
+      <div class="chips" id="pages"></div>
+      <button id="btnMode"></button>
+      <button id="btnPerf" title="Full screen">⛶</button>
+      <button id="btnEdit">Edit</button>
+    </div>
+    <div class="editbar" id="editBar">
+      <button id="pgAdd">+ Page</button>
+      <button id="pgRename">Rename page</button>
+      <button id="pgDel">Delete page</button>
+      <button id="pgStarter">✨ Layout gallery</button>
+      <label>Columns <select id="pgCols"></select></label>
+      <label>Rows <select id="pgRows"></select></label>
+      <label id="devWrap">Preview <select id="pgDevice">
+        <option value="360x700">Phone (upright)</option>
+        <option value="740x340">Phone (sideways)</option>
+        <option value="1000x660">Tablet</option>
+      </select></label>
+      <button id="lyExport">Export</button>
+      <button id="lyImport">Import</button>
+    </div>
+    <div class="syncnote" id="syncNote"></div>
+    <div class="device" id="device"><div class="cgrid" id="cgrid"></div></div>
+    <div class="empty-state" id="customEmpty">This is your own page.<br>Tap <b>Edit</b>, then <b>+ Add</b> to place clips, faders and buttons where you want them.</div>
+  </section>
+
+  <section class="view" id="view-layers">
+    <div id="layerCards"></div>
+  </section>
+
+  <section class="view" id="view-master">
+    <div class="card">
+      <h3><span>Tempo</span></h3>
+      <div class="tempo-num" id="tempoNum">—</div>
+      <div class="row">
+        <button class="grow" data-bpm="-1">−1</button>
+        <button class="grow" data-bpm="-0.1">−0.1</button>
+        <button class="grow" data-bpm="0.1">+0.1</button>
+        <button class="grow" data-bpm="1">+1</button>
+      </div>
+      <div class="row">
+        <button class="grow" data-times="0.5">÷2</button>
+        <button class="grow" data-times="2">×2</button>
+      </div>
+      <div class="row">
+        <button class="grow big tap" id="btnTap">TAP</button>
+        <button class="grow big" id="btnResync">Resync</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3><span>Crossfader</span></h3>
+      <div class="row">
+        <label>A ⇄ B</label>
+        <input type="range" min="-1" max="1" step="0.001" id="xfader">
+        <span class="val" id="xfaderVal"></span>
+      </div>
+      <div class="row">
+        <button class="grow" id="xfA">Full A</button>
+        <button class="grow" id="xfC">Center</button>
+        <button class="grow" id="xfB">Full B</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3><span>Whole wall</span></h3>
+      <button class="big" style="width:100%" id="btnBlack">Fade to black</button>
+      <div class="row" style="margin-top:10px"><label>Fade time</label><div class="seg grow" id="blackSecs"></div></div>
+      <button class="big danger holdfill" style="width:100%;margin-top:18px" id="btnClearAll">Clear all layers (hold)</button>
+    </div>
+  </section>
+</main>
+
+<div class="dock">
+  <div class="row">
+    <label>Master</label>
+    <input type="range" min="0" max="1" step="0.001" id="master">
+    <span class="val" id="masterVal"></span>
+  </div>
+  <nav>
+    <button class="active" data-view="clips">Clips</button>
+    <button data-view="custom">My Pages</button>
+    <button data-view="layers">Layers</button>
+    <button data-view="master">Master</button>
+  </nav>
+</div>
+
+<button id="perfExit" class="holdfill">✕ hold to leave</button>
+
+<div class="sheet" id="sheet">
+  <div class="inner">
+    <h2>Connection</h2>
+    <p id="connText"></p>
+    <div id="connPhone"></div>
+    <div class="form"><div class="f">Where Resolume is (leave empty when it runs on the same PC: it is found by itself)
+      <input id="inArena" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+    <div class="err" id="err"></div>
+    <div class="actions" style="grid-template-columns:repeat(3,1fr)">
+      <button id="btnDemo">Try demo</button>
+      <button id="btnGo">Save</button>
+      <button class="primary" id="btnConnClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="edSheet">
+  <div class="inner">
+    <h2 id="edTitle">Add control</h2>
+    <p></p>
+    <div class="form" id="edForm"></div>
+    <div class="actions4" id="edMove">
+      <button id="edLeft">◀ Move</button>
+      <button id="edRight">Move ▶</button>
+      <button id="edDup">Duplicate</button>
+      <button class="danger" id="edDel">Delete</button>
+    </div>
+    <div class="actions">
+      <button id="edCancel">Cancel</button>
+      <button class="primary" id="edSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="galSheet">
+  <div class="inner">
+    <h2>Layout gallery</h2>
+    <p>Ready-made pages built from the show that is open in Resolume. Tap one to add it, then change anything you like in Edit.</p>
+    <div id="galList"></div>
+    <div class="err" id="galErr"></div>
+    <div class="actions"><button id="galClose">Close</button><button class="primary" id="galAll">Add all</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="ioSheet">
+  <div class="inner">
+    <h2 id="ioTitle"></h2>
+    <p id="ioHint"></p>
+    <textarea id="ioText" spellcheck="false"></textarea>
+    <div class="err" id="ioErr"></div>
+    <div class="actions">
+      <button id="ioCancel">Close</button>
+      <button class="primary" id="ioGo"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const demo = new URLSearchParams(location.search).has('demo');
+  const served = /^https?:$/.test(location.protocol), canSync = served && !demo;   // the demo never changes your real pages
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('rr.' + k); return v == null ? d : v; } catch { return d; } },
+    set(k, v) { if (demo) return; try { localStorage.setItem('rr.' + k, v); } catch {} },
+  };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let toastTimer = 0;
+  function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('show'), 2600); }
+
+  // ---------- connection ----------
+  // The page talks to our own server on the PC, and that talks to Arena. "live" is only true when a tap really gets there.
+  let ws = null, comp = null, up = false, why = '', at = '', heard = 0, retry = 0, late = 0;
+  const born = Date.now(), QUIET = 3500;
+  const handlers = new Map();        // by-id path -> fn(value, msg)
+  const lastVal = new Map();         // by-id path -> latest value seen
+  const subscribed = new Set();
+  const dragging = new Set();        // param ids currently held by the user
+
+  const lineOK = () => !!ws && ws.readyState === 1 && (demo || Date.now() - heard < QUIET);
+  const live = () => lineOK() && up && !!comp;
+
+  function connect() {
+    clearTimeout(retry);
+    if (ws) { const old = ws; ws = null; old.onclose = old.onmessage = old.onopen = null; try { old.close(); } catch {} }
+    subscribed.clear(); up = false; letAllGo();
+    if (!demo && !served) return paintLink();
+    const w = ws = demo ? new DemoSocket() : new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`);
+    heard = Date.now();
+    w.onopen = () => { heard = Date.now(); paintLink(); };
+    w.onmessage = ev => { heard = Date.now(); let m; try { m = JSON.parse(ev.data); } catch { return; } onMessage(m); };
+    w.onerror = () => {};
+    w.onclose = () => { up = false; letAllGo(); paintLink(); retry = setTimeout(connect, 1500); };
+    paintLink();
+  }
+  setInterval(() => {
+    if (ws && !demo && ws.readyState === 1) ws.send(JSON.stringify({ action: 'ping', t: Date.now() }));
+    if (!demo && ws && Date.now() - heard > 8000 && document.visibilityState === 'visible') connect();   // looks open, but nothing comes back
+    paintLink();
+  }, 1000);
+  const wake = () => { if (document.visibilityState === 'visible' && !lineOK()) connect(); };
+  ['visibilitychange', 'pageshow', 'online'].forEach(e => (e === 'visibilitychange' ? document : window).addEventListener(e, wake));
+
+  function linkText() {
+    if (demo) return ['demo', 'DEMO: not connected to Resolume. Tap here to leave the demo.'];
+    if (live()) return ['', ''];
+    if (!served) return ['bad', 'Open this page through "Start Remote" on the PC.'];
+    if (Date.now() - born < 2500) return ['wait', 'Connecting…'];
+    if (!lineOK()) return ['bad', 'NOT CONNECTED: taps do nothing. Is Start Remote open on the PC, and is this phone on the same Wi-Fi?'];
+    if (why === 'other') return ['bad', `RESOLUME NOT FOUND: another program (REAPER?) is using its address ${at}. Tap for help.`];
+    if (why === 'closed') return ['bad', 'RESOLUME IS NOT ANSWERING: taps do nothing. Is Arena open on the PC? Tap for help.'];
+    return ['wait', 'Waiting for Resolume…'];
+  }
+  function paintLink() {
+    const [kind, text] = linkText(), bar = $('#bar');
+    bar.className = (kind ? 'show ' + kind : '') + (bar.classList.contains('hit') ? ' hit' : '');
+    if (bar.textContent !== text) { bar.textContent = text; fitGrid(); }
+    $('#dot').className = 'dot' + (live() ? ' on' : kind === 'wait' ? ' wait' : '');
+    document.body.classList.toggle('off', !live());
+  }
+  const noLink = () => { const b = $('#bar'); paintLink(); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); return false; };
+
+  function send(o) { if (!live()) return false; ws.send(JSON.stringify(demo ? o : { ...o, t: Date.now() })); return true; }
+  const say = o => send(o) || noLink();          // something the user did: when it can not be sent, they see it
+  const byId = id => '/parameter/by-id/' + id;
+  const buzz = () => { if (navigator.vibrate) navigator.vibrate(12); };
+  // p.also: more parameters that follow along (e.g. one fader setting the transition time of every layer)
+  function setParam(p, value) {
+    if (!p || !say({ action: 'set', parameter: byId(p.id), value })) return false;
+    (p.also || []).forEach(q => send({ action: 'set', parameter: byId(q.id), value }));
+    return true;
+  }
+  const down = path => say({ action: 'trigger', parameter: path, value: true }) && (buzz(), true);
+  const upAgain = path => send({ action: 'trigger', parameter: path, value: false });
+  const trigger = path => down(path) && upAgain(path);                                     // a short click
+  const choose = path => say({ action: 'trigger', parameter: path }) && (buzz(), true);    // deck select and layer clear have no "let go"
+  function listen(p, fn) {   // hear answers about it, without asking Resolume to keep sending
+    const path = byId(p.id), list = handlers.get(path) || [];
+    list.push(fn); handlers.set(path, list);
+    return () => { const l = handlers.get(path); const i = l ? l.indexOf(fn) : -1; if (i >= 0) l.splice(i, 1); };
+  }
+  function watch(p, fn) {
+    if (!p || p.id == null) return () => {};
+    const path = byId(p.id), off = listen(p, fn);
+    fn(lastVal.has(path) ? lastVal.get(path) : p.value, p);
+    if (!subscribed.has(path) && send({ action: 'subscribe', parameter: path })) subscribed.add(path);
+    return off;
+  }
+  // what is no longer on any screen is not followed any more, and asked for again when it comes back
+  function prune() { for (const path of subscribed) if (!(handlers.get(path) || []).length) { handlers.delete(path); subscribed.delete(path); send({ action: 'unsubscribe', parameter: path }); } }
+
+  function onMessage(m) {
+    if (m.type === 'rr') {
+      if (m.arena === false) { up = false; why = m.why || why; at = m.at || at; }
+      if (m.late && Date.now() - late > 1500) { late = Date.now(); toast('Bad Wi-Fi: that tap came too late and was skipped.'); }
+      return paintLink();
+    }
+    if (m.type === 'parameter_update' || m.type === 'parameter_subscribed' || m.type === 'parameter_set' || m.type === 'parameter_get') {
+      // Resolume answers with a name-style path ("/composition/video/effects/blur/opacity"), so match on the id
+      const path = m.id != null ? byId(m.id) : m.path;
+      if (path && m.value !== undefined) lastVal.set(path, m.value);
+      const list = path && handlers.get(path);
+      if (list) list.slice().forEach(fn => fn(m.value, m));
+      return;
+    }
+    if (m.type === 'thumbnail_update' && m.value && comp) {
+      for (const L of comp.layers) for (const c of L.clips || []) if (c.id === m.value.id) { c.thumbnail = m.value; document.querySelectorAll(`[data-clip="${c.id}"]`).forEach(e => picture(e, c)); }
+      return;
+    }
+    if (m.type === 'sources_update' || m.type === 'effects_update') return;
+    if (m.error) return toast('Resolume could not do that.');
+    if (m.layers && m.columns) { comp = m; up = true; why = ''; lastVal.clear(); paintLink(); redraw(render); }
+  }
+
+  // ---------- fingers ----------
+  // While a finger is on the screen nothing is redrawn: the button under it must still be there when it lifts.
+  const fingers = new Set(), waiting = new Set();
+  const redraw = fn => { if (fingers.size) waiting.add(fn); else fn(); };
+  const flush = () => { if (fingers.size) return; const l = [...waiting]; waiting.clear(); l.forEach(f => f()); };
+  const lifted = id => { fingers.delete(id); holdEnd(id); if (!fingers.size) setTimeout(flush, 60); };
+  addEventListener('pointerdown', e => { if (e.isPrimary) { letAllGo(); fingers.clear(); } fingers.add(e.pointerId); }, true);
+  addEventListener('pointerup', e => lifted(e.pointerId), true);
+  addEventListener('pointercancel', e => lifted(e.pointerId), true);
+  const goneAway = () => { letAllGo(); fingers.clear(); flush(); };
+  addEventListener('pagehide', goneAway); addEventListener('blur', goneAway);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) goneAway(); });
+
+  // Hold buttons. The server keeps the value to go back to, so it can also let go when this phone disappears.
+  const holds = new Map(), rest = new Map();   // finger -> what it holds; "parameter:on value" -> last value that was not the on value
+  function holdStart(key, el, p, kind, onV, offV) {
+    const back = rest.get(p.id + ':' + onV);
+    if (!(kind === 'event' ? say({ action: 'trigger', parameter: byId(p.id), value: true }) : say({ action: 'set', parameter: byId(p.id), value: onV, release: back === undefined ? offV : back }))) return;
+    holds.set(key, { el, p, kind }); el.classList.add('held'); buzz();
+  }
+  function holdEnd(key) {
+    const h = holds.get(key); if (!h) return;
+    holds.delete(key);
+    if (![...holds.values()].some(o => o.el === h.el)) h.el.classList.remove('held');
+    if ([...holds.values()].some(o => o.p.id === h.p.id)) return;     // another finger still holds it
+    send(h.kind === 'event' ? { action: 'trigger', parameter: byId(h.p.id), value: false } : { action: 'set', parameter: byId(h.p.id), letgo: true });
+  }
+  function letAllGo() { for (const k of [...holds.keys()]) holdEnd(k); }
+
+  // A button that works while other fingers are on the screen. A scroll is not a tap.
+  function press(el, { tap, start, end }) {
+    let id = null, x = 0, y = 0;
+    const stop = e => { if (e.pointerId !== id) return false; id = null; if (end) end(e); return true; };
+    el.onpointerdown = e => { if (id !== null || e.button) return; id = e.pointerId; x = e.clientX; y = e.clientY; try { el.setPointerCapture(id); } catch {} if (start) start(e); };
+    el.onpointerup = e => { const near = Math.hypot(e.clientX - x, e.clientY - y) < 16; if (stop(e) && tap && near) tap(); };
+    el.onpointercancel = stop;
+    const keyed = () => { if (tap) tap(); else { if (start) start({ pointerId: 'key' }); if (end) end({}); } };
+    el.onclick = e => { if (e.detail === 0) keyed(); };                // keyboard and screen readers click without a finger
+    if (el.tagName !== 'BUTTON') { el.tabIndex = 0; el.setAttribute('role', 'button'); el.onkeydown = e => { if (e.target === el && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); keyed(); } }; }
+  }
+  // For things that hurt when touched by accident: only after 0.6 s
+  function longPress(el, fn) {
+    let timer = 0; el.classList.add('holdfill');
+    press(el, {
+      start: () => { el.classList.add('arming'); timer = setTimeout(() => { timer = 0; el.classList.remove('arming'); buzz(); fn(); }, 600); },
+      end: e => { el.classList.remove('arming'); if (timer && e.type === 'pointerup') toast('Hold it a little longer.'); clearTimeout(timer); timer = 0; },
+    });
+    el.onclick = e => { if (e.detail === 0) fn(); };
+    if (el.tagName !== 'BUTTON') el.onkeydown = e => { if (e.key === 'Enter' && !e.repeat) fn(); };
+  }
+
+  // Every fader and knob: moves from where it is (never jumps to the finger), follows one finger only.
+  function control(p, map, paint) {
+    let t = map.fromParam(+p.value || 0), timer = 0;
+    const now = () => { const x = lastVal.has(byId(p.id)) ? lastVal.get(byId(p.id)) : p.value; if (x !== undefined) { t = map.fromParam(+x); paint(t, +x); } };
+    const c = {
+      p, get: () => t, settle: now,
+      move(n) {
+        t = Math.max(0, Math.min(1, n)); paint(t, map.toParam(t));
+        if (!timer) timer = setTimeout(() => { timer = 0; const x = map.toParam(t); if (setParam(p, x)) lastVal.set(byId(p.id), x); }, 30);
+      },
+    };
+    c.off = watch(p, x => { if (dragging.has(p.id) || x === undefined) return; t = map.fromParam(+x); paint(t, +x); });
+    return c;
+  }
+  function drag(el, axis, c, len) {
+    let id = null, from = 0, t0 = 0, on = false;
+    const pos = e => axis === 'x' ? e.clientX : -e.clientY;
+    el.onpointerdown = e => { if (id !== null || e.button || (editing && el.closest('.w'))) return; id = e.pointerId; from = pos(e); t0 = c.get(); on = false; try { el.setPointerCapture(id); } catch {} };
+    el.onpointermove = e => {
+      if (e.pointerId !== id) return;
+      const d = pos(e) - from;
+      if (!on) { if (Math.abs(d) < 8) return; on = true; from += Math.sign(d) * 8; dragging.add(c.p.id); }
+      c.move(t0 + (pos(e) - from) / len());
+    };
+    el.onpointerup = el.onpointercancel = e => { if (e.pointerId !== id) return; id = null; if (on) setTimeout(() => { dragging.delete(c.p.id); c.settle(); }, 300); };
+  }
+  function keys(el, c, label) {   // arrow keys and screen readers on our own faders
+    el.tabIndex = 0; el.setAttribute('role', 'slider'); el.setAttribute('aria-label', label); el.setAttribute('aria-valuemin', 0); el.setAttribute('aria-valuemax', 100);
+    el.onkeydown = e => { const d = { ArrowUp: .02, ArrowRight: .02, ArrowDown: -.02, ArrowLeft: -.02, PageUp: .1, PageDown: -.1 }[e.key]; if (d && !editing) { e.preventDefault(); c.move(c.get() + d); } };
+  }
+
+  // ---------- rendering ----------
+  const v = p => (p && p.value !== undefined ? p.value : undefined);
+  // Resolume shows "#" in a name as the item's position ("Layer #" -> "Layer 3").
+  const nm = (p, i, fallback) => { const s = v(p); return s ? String(s).replace(/#/g, i) : fallback; };
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const isOn = val => /^Connected/.test(val);
+  const T = '/composition/';
+  const path = { clip: c => `${T}clips/by-id/${c.id}/connect`, column: c => `${T}columns/by-id/${c.id}/connect`, deck: d => `${T}decks/by-id/${d.id}/select`, clear: L => `${T}layers/by-id/${L.id}/clear` };
+
+  // Pictures are only fetched for clips that are on the screen, and kept by the browser until the clip changes.
+  const eyes = new IntersectionObserver(l => l.forEach(x => { if (x.isIntersecting) { eyes.unobserve(x.target); x.target.style.backgroundImage = x.target._pic ? `url("${x.target._pic}")` : ''; } }), { rootMargin: '150px' });
+  function picture(el, clip) {
+    const t = clip.thumbnail || {};
+    el._pic = demo ? demoThumb(clip.id) : t.is_default || t.last_update === '0' ? '' : `/arena/api/v1/composition/clips/by-id/${clip.id}/thumbnail?t=${t.last_update || ''}`;
+    el.dataset.clip = clip.id; eyes.unobserve(el); eyes.observe(el);
+  }
+
+  function render() {
+    const at = new Map([...document.querySelectorAll('[data-sc]')].map(e => [e.dataset.sc, e.scrollLeft]));
+    handlers.clear(); dragging.clear();
+    $('#title').textContent = v(comp.name) || 'Resolume Remote';
+    customUnwatch = [];
+    renderDecks(); renderColumns(); renderGrid(); renderLayerCards(); renderMaster(); renderCustom();
+    document.querySelectorAll('[data-sc]').forEach(e => { if (at.get(e.dataset.sc)) e.scrollLeft = at.get(e.dataset.sc); });
+    prune();
+  }
+
+  // In some versions of Resolume 7 "selected" on a deck is a trigger, not a state, so only show it when it is a real on/off
+  const deckState = d => d.selected && typeof d.selected.value === 'boolean' && !/Trigger/.test(d.selected.valuetype || '') ? d.selected : null;
+  function renderDecks() {
+    const el = $('#decks'); el.innerHTML = '';
+    (comp.decks || []).forEach((d, i) => {
+      if (d.closed) return;
+      const b = document.createElement('button');
+      b.className = 'chip'; b.textContent = nm(d.name, i + 1, `Deck ${i + 1}`);
+      press(b, { tap: () => choose(path.deck(d)) });
+      watch(deckState(d), val => b.classList.toggle('sel', !!val));
+      el.appendChild(b);
+    });
+    el.style.display = (comp.decks || []).length > 1 ? '' : 'none';
+  }
+
+  let lastColumn = 0;   // id of the column that was last seen playing
+  function renderColumns() {
+    const el = $('#columns'); el.innerHTML = '';
+    comp.columns.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'col-btn'; b.textContent = nm(c.name, i + 1, `Column ${i + 1}`);
+      press(b, { tap: () => trigger(path.column(c)) });
+      watch(c.connected, val => { b.classList.toggle('live', isOn(val)); if (isOn(val)) lastColumn = c.id; });
+      el.appendChild(b);
+    });
+  }
+  const usedColumns = () => comp.columns.map((c, ci) => (comp.layers.some(L => L.clips[ci] && v(L.clips[ci].connected) !== 'Empty') ? ci + 1 : 0)).filter(Boolean);
+  function stepColumn(d) {   // the next (or previous) column that has clips in it
+    if (!live()) return noLink();
+    const cur = comp.columns.findIndex(c => c.id === lastColumn) + 1, used = usedColumns();
+    const n = d > 0 ? used.find(c => c > cur) : used.filter(c => c < cur).pop();
+    if (!n) return toast(d > 0 ? 'This was the last column.' : 'This is the first column.');
+    lastColumn = comp.columns[n - 1].id;      // so tapping twice quickly goes two further
+    if (trigger(path.column(comp.columns[n - 1]))) { const b = $('#columns').children[n - 1]; if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+  }
+  press($('#colPrev'), { tap: () => stepColumn(-1) });
+  press($('#colNext'), { tap: () => stepColumn(1) });
+
+  // Time left of the clip that plays on a layer, with pause and restart. Arena gives the position in milliseconds; direction 0 = back, 1 = pause, 2 = forward.
+  // It is asked once a second and the page counts on in between: a message for every frame would fill the Wi-Fi.
+  // shortcut: clips on BPM Sync are counted at their own speed, not at the tempo; use the measured speed if that is ever needed.
+  const clocks = new Set();
+  const mmss = ms => { const s = Math.ceil(ms / 1000 - 0.05), p = n => String(n).padStart(2, '0'); return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`; };
+  function clipClock(head) {
+    const left = $('.left', head), pause = $('.pause', head);
+    let clip = null, P = null, D = null, offs = [], pos = 0, at = 0, speed = 1, way = 2, play = 2;
+    const paint = () => {
+      if (!P) return;
+      const lo = P.in ?? P.min ?? 0, hi = P.out ?? P.max, now = way === 1 ? pos : pos + (way ? 1 : -1) * (Date.now() - at) * speed;
+      left.textContent = mmss(Math.max(0, way ? hi - now : now - lo) / (speed || 1));
+      left.classList.toggle('stopped', way === 1);
+    };
+    const ask = () => { if (P) send({ action: 'get', parameter: byId(P.id) }); };
+    const show = c => {
+      if (c === clip) return;
+      offs.forEach(f => f()); offs = []; clip = c;
+      const t = c && c.transport, k = t && t.controls || {};
+      P = t && t.position && t.position.max > 0 ? t.position : null; D = k.playdirection || null; way = play = 2; speed = 1;
+      left.textContent = ''; head.classList.toggle('timed', !!P && !!D);
+      if (!P) return;
+      pos = +P.value || 0; at = Date.now();
+      offs.push(listen(P, x => { pos = +x; at = Date.now(); paint(); }), watch(k.speed, x => { if (x !== undefined) speed = Math.abs(+x); }),
+        watch(D, (x, m) => {
+          const i = typeof x === 'number' ? x : (D.options || []).indexOf(x);
+          way = i >= 0 ? i : m && m.index != null ? m.index : 2; if (way !== 1) play = way;
+          pause.textContent = way === 1 ? '▶' : '⏸'; pause.setAttribute('aria-label', way === 1 ? 'Play the clip' : 'Pause the clip'); ask();
+        }));
+      ask(); paint();
+    };
+    press(pause, { tap: () => { if (D) setParam(D, way === 1 ? play : 1) && buzz(); } });
+    press($('.again', head), { tap: () => { if (P && setParam(P, play ? P.in ?? P.min ?? 0 : P.out ?? P.max)) { buzz(); if (way === 1) setParam(D, play); ask(); } } });
+    const c = { show, ask, paint }; clocks.add(c); return c;
+  }
+  const clipsShown = () => !document.hidden && $('#view-clips').classList.contains('active');
+  setInterval(() => { if (clipsShown()) clocks.forEach(c => c.ask()); }, 1000);
+  setInterval(() => { if (clipsShown() && live()) clocks.forEach(c => c.paint()); }, 200);
+
+  function renderGrid() {
+    const el = $('#grid'); el.innerHTML = ''; clocks.clear();
+    if (!comp.layers.length) { el.innerHTML = '<div class="empty-state">No layers in this composition.</div>'; return; }
+    // Resolume shows the top layer (highest index) first
+    for (let li = comp.layers.length; li >= 1; li--) {
+      const layer = comp.layers[li - 1];
+      const row = document.createElement('div'); row.className = 'layer-row';
+      row.innerHTML = `<div class="layer-head"><div class="who"><span class="name"></span><span class="now"></span></div><span class="left"></span><button class="t pause"></button><button class="t again" aria-label="Restart the clip">⏮</button><button class="clr">Clear</button></div><div class="clips" data-sc="L${layer.id}"></div>`;
+      const nameEl = $('.name', row), nowEl = $('.now', row);
+      nameEl.textContent = nm(layer.name, li, `Layer ${li}`);
+      watch(layer.bypassed, val => nameEl.classList.toggle('bypassed', !!val));
+      press($('.clr', row), { tap: () => choose(path.clear(layer)) });
+      const strip = $('.clips', row), A = layer.active_clip;
+      // what is playing on this layer, also when it is a clip of another deck and so not in the row below
+      let here = null, away = null;
+      const clock = clipClock($('.layer-head', row));
+      const now = () => { nowEl.textContent = here ? '▶ ' + (v(here.name) || 'clip') : away ? '▶ ' + (v(away.name) || 'clip') + ' (other deck)' : ''; nowEl.classList.toggle('away', !here && !!away); clock.show(here || away); };
+      (layer.clips || []).forEach(clip => {
+        const b = document.createElement('button');
+        b.className = 'clip';
+        const name = v(clip.name) || '';
+        b.innerHTML = `<span class="thumb"></span><span class="label">${esc(name) || '&nbsp;'}</span>`;
+        b.setAttribute('aria-label', name || 'Empty');
+        let empty = false, seen = false;
+        watch(clip.connected, val => {
+          val = String(val || '');
+          empty = val === 'Empty';
+          b.classList.toggle('empty', empty);
+          b.classList.toggle('connected', isOn(val));
+          b.classList.toggle('previewing', /review/.test(val));
+          if (isOn(val)) { here = clip; now(); } else if (here === clip) { here = null; now(); }
+          if (!empty && !seen) { seen = true; picture($('.thumb', b), clip); }
+        });
+        press(b, { tap: () => { if (!empty) trigger(path.clip(clip)); } });
+        strip.appendChild(b);
+      });
+      if (A && !(layer.clips || []).some(c => c.id === A.id)) watch(A.connected, val => { away = isOn(val) ? A : null; now(); });
+      el.appendChild(row);
+    }
+  }
+
+  // Maps a control position t (0..1) to the parameter's value, honouring an optional
+  // range (rmin..rmax, in % of the parameter's own range) and invert.
+  function rangeMap(p, w = {}) {
+    const lo = p.min ?? 0, hi = p.max ?? 1;
+    const a = (w.rmin ?? 0) / 100, b = (w.rmax ?? 100) / 100, inv = !!w.invert;
+    const clamp = t => Math.max(0, Math.min(1, t));
+    return {
+      toParam: t => lo + (a + (inv ? 1 - t : t) * (b - a)) * (hi - lo),
+      fromParam: x => { const t = clamp(b === a ? 0 : ((x - lo) / (hi - lo) - a) / (b - a)); return inv ? 1 - t : t; },
+    };
+  }
+
+  // A sideways slider. The whole row is the handle; a brush or a scroll does not move it.
+  function bindSlider(input, valEl, param, fmt = x => Math.round(x * 100) + '%', map) {
+    const row = input.closest('.row');
+    row.style.display = param ? '' : 'none';
+    if (!param) return () => {};
+    row.classList.add('slide');
+    input.min = 0; input.max = 1; input.step = 0.001;
+    const c = control(param, map || rangeMap(param), (t, real) => {
+      input.value = t; input.style.setProperty('--p', (t * 100) + '%');
+      if (valEl) valEl.textContent = fmt(real);
+    });
+    input.oninput = () => c.move(+input.value);      // keyboard
+    drag(row, 'x', c, () => Math.max(60, input.clientWidth - 28));
+    return c.off;
+  }
+
+  function renderLayerCards() {
+    const el = $('#layerCards'); el.innerHTML = '';
+    const card = (o, title, clear) => {
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `
+        <h3><span></span>
+          <button class="toggle byp" aria-label="Bypass">B</button>
+          <button class="toggle solo" aria-label="Solo">S</button>
+          <button class="clr">Clear</button></h3>
+        <div class="row"><label>Master</label><input type="range" class="m" aria-label="Master"><span class="val"></span></div>
+        <div class="row"><label>Opacity</label><input type="range" class="o" aria-label="Opacity"><span class="val"></span></div>`;
+      $('h3 span', card).textContent = title;
+      const [mVal, oVal] = card.querySelectorAll('.val');
+      bindSlider($('.m', card), mVal, o.master);
+      bindSlider($('.o', card), oVal, o.video && o.video.opacity);
+      [['.byp', o.bypassed], ['.solo', o.solo]].forEach(([q, p]) => {
+        const b = $(q, card); let on = false;
+        if (!p) { b.style.display = 'none'; return; }
+        watch(p, val => { on = !!val; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        press(b, { tap: () => setParam(p, !on) });
+      });
+      press($('.clr', card), { tap: clear });
+      el.appendChild(card);
+    };
+    // a group that is down or bypassed hides all its layers, so groups come first
+    (comp.layergroups || []).forEach((g, i) => card(g, 'Group: ' + nm(g.name, i + 1, `Group ${i + 1}`), () => trigger(`${T}layergroups/by-id/${g.id}/clear`)));
+    for (let li = comp.layers.length; li >= 1; li--) { const L = comp.layers[li - 1]; card(L, nm(L.name, li, `Layer ${li}`), () => choose(path.clear(L))); }
+  }
+
+  const clearAll = () => trigger(T + 'disconnect-all');
+  // The fade runs on the PC. The same button brings the picture back to the level it had.
+  const fadeBlack = secs => { const p = comp && comp.master; if (p) say({ action: 'black', parameter: byId(p.id), from: +(lastVal.get(byId(p.id)) ?? p.value), secs }) && buzz(); };
+  let blackSecs = +store.get('blackSecs', 2);
+  function renderSecs() {
+    const d = $('#blackSecs'); d.innerHTML = '';
+    [0, 1, 2, 4, 8].forEach(n => { const b = document.createElement('button'); b.textContent = n ? n + ' s' : 'Cut'; b.className = n === blackSecs ? 'sel' : '';
+      b.onclick = () => { blackSecs = n; store.set('blackSecs', n); renderSecs(); }; d.appendChild(b); });
+  }
+  renderSecs();
+
+  function renderMaster() {
+    bindSlider($('#master'), $('#masterVal'), comp.master);
+    let dark = false;
+    watch(comp.master, val => { dark = +val <= 0.001; $('#btnBlack').textContent = dark ? 'Bring the picture back' : 'Fade to black'; $('#btnBlack').classList.toggle('primary', dark); });
+    press($('#btnBlack'), { tap: () => fadeBlack(blackSecs) });
+    const xf = comp.crossfader && comp.crossfader.phase;
+    bindSlider($('#xfader'), $('#xfaderVal'), xf, x => x.toFixed(2));
+    press($('#xfA'), { tap: () => setParam(xf, -1) });
+    press($('#xfC'), { tap: () => setParam(xf, 0) });
+    press($('#xfB'), { tap: () => setParam(xf, 1) });
+    const tc = comp.tempocontroller || {};
+    let bpm = 0;
+    watch(tc.tempo, val => {
+      bpm = +val || 0;
+      $('#tempoNum').textContent = bpm ? bpm.toFixed(2) : '—';
+      $('#hdrBpm').textContent = bpm ? bpm.toFixed(1) + ' BPM' : '';
+    });
+    const tempo = x => { if (tc.tempo) setParam(tc.tempo, Math.min(tc.tempo.max ?? 500, Math.max(tc.tempo.min ?? 20, Math.round(x * 100) / 100))); };
+    document.querySelectorAll('[data-bpm]').forEach(b => press(b, { tap: () => tempo(bpm + +b.dataset.bpm) }));
+    document.querySelectorAll('[data-times]').forEach(b => press(b, { tap: () => tempo(bpm * b.dataset.times) }));
+    press($('#btnTap'), { start: () => tc.tempo_tap && trigger(byId(tc.tempo_tap.id)) });     // on the touch itself, so the beat is right
+    const rs = tc.resync || tc.tempo_resync;
+    press($('#btnResync'), { start: () => rs && trigger(byId(rs.id)) });
+    longPress($('#btnClearAll'), clearAll);
+  }
+
+  // ---------- live picture ----------
+  let liveOn = false, monitor = null, look = 0;
+  async function liveLoop(run) {
+    const img = $('#live img'), note = $('#live span');
+    while (liveOn && run === look) {
+      if (document.hidden || !live() || demo) { note.textContent = demo ? 'No live picture in the demo.' : live() ? '' : 'Waiting for Resolume…'; await wait(700); continue; }
+      try {
+        if (monitor == null) {
+          const l = await (await fetch('/arena/api/v1/composition/monitors')).json();
+          monitor = (l.find(m => /^\/composition\/?$/.test(m.associated_object || '')) || l.find(m => /composition/i.test(m.name)) || l[0]).id;
+        }
+        const r = await fetch(`/arena/api/v1/composition/monitors/${monitor}/snapshot.jpg`); if (!r.ok) throw 0;
+        const u = URL.createObjectURL(await r.blob()), old = img.src;
+        await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = u; });
+        if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+        note.textContent = ''; await wait(600);
+      } catch { monitor = null; note.textContent = 'Resolume gives no picture right now.'; await wait(3000); }
+    }
+  }
+  $('#btnLive').onclick = () => {
+    liveOn = !liveOn; $('#live').classList.toggle('on', liveOn); $('#btnLive').classList.toggle('on', liveOn); $('#btnLive').setAttribute('aria-pressed', liveOn);
+    if (liveOn) liveLoop(++look); fitGrid();
+  };
+  $('#live img').addEventListener('load', () => fitGrid());
+
+  // ---------- my pages (layout editor) ----------
+  const COLORS = ['#3ddc97', '#4aa3ff', '#ff5c6c', '#ffb347', '#b47cff', '#ff7ad9', '#2ee6e6', '#8a94a3'];
+  const TYPES = { param: 'Effect / any setting', clip: 'Clip', column: 'Column', deck: 'Deck', fader: 'Master / layer fader',
+    bpm: 'BPM − / +', tap: 'Tap tempo', resync: 'Resync', layerClear: 'Clear layer', bypass: 'Bypass layer', solo: 'Solo layer',
+    clearAll: 'Clear all (hold)', black: 'Fade to black', step: 'Next / previous column', transition: 'Transition time', text: 'Text label' };
+  const FADERS = { master: 'Composition master', xfader: 'Crossfader', layerMaster: 'Layer master', layerOpacity: 'Layer opacity' };
+  const DEF_SIZE = { param: [4, 1], fader: [4, 1], text: [4, 1], bpm: [2, 1], transition: [1, 3] };
+  const STYLES = { range: ['fader', 'vfader', 'knob', 'hold', 'toggle', 'button'], bool: ['toggle', 'hold'], event: ['button', 'hold'], choice: ['button'] };
+  const STYLE_NAMES = { fader: 'Fader ↔', vfader: 'Fader ↕', knob: 'Knob', hold: 'Hold', toggle: 'Click on/off', button: 'Button' };
+  const STYLE_SIZE = { fader: [4, 1], vfader: [1, 3], knob: [1, 1], hold: [1, 1], toggle: [1, 1], button: [1, 1] };
+  const SILENT_KEYS = ['params', 'video', 'effects'];
+  let layout = loadLayout();
+  let page = +store.get('page', 0) || 0;
+  let editing = false, customUnwatch = [], draft = null, draftIndex = -1;
+
+  // Everything that comes in (this phone, the PC, Import) is checked here, so one bad page can not stop the remote.
+  function cleanLayout(l) {
+    if (!l || !Array.isArray(l.pages)) return null;
+    const pages = l.pages.filter(p => p && typeof p === 'object').map((p, i) => ({ ...p, name: String(p.name || `Page ${i + 1}`),
+      widgets: (Array.isArray(p.widgets) ? p.widgets : []).filter(w => w && TYPES[w.type]) }));
+    return pages.length ? { ...l, pages } : null;
+  }
+  function loadLayout() {
+    let l = null; try { l = cleanLayout(JSON.parse(store.get('layout', ''))); } catch {}
+    return l || { pages: [{ name: 'Page 1', widgets: [] }] };
+  }
+  const widgets = () => layout.pages[page].widgets;
+  const pg = () => layout.pages[page];
+  const cols = () => pg().cols || 4;
+  const fitW = w => (w === 4 ? cols() : Math.min(w, cols()));   // "4" in the size tables means full width
+
+  // --- sync: the PC keeps one shared layout.json, so a page made on the laptop appears on the phone ---
+  // "base" is the last version both sides had. Changes not on the PC yet stay marked "unsent", also after closing the page.
+  let syncTimer = 0, syncOk = null, pushing = false;
+  let base = null; try { base = cleanLayout(JSON.parse(store.get('base', ''))); } catch {}
+  let unsent = store.get('unsent', '') === '1';
+  const hasContent = l => l.pages.some(p => p.widgets.length);
+  const setUnsent = x => { unsent = x; store.set('unsent', x ? '1' : ''); };
+  const agree = l => { base = JSON.parse(JSON.stringify(l)); store.set('base', JSON.stringify(l)); };
+
+  function saveLayout() {
+    if (demo) return;
+    layout.rev = Date.now();
+    store.set('layout', JSON.stringify(layout)); store.set('page', page); setUnsent(true);
+    if (canSync) { clearTimeout(syncTimer); syncTimer = setTimeout(pushLayout, 250); }
+  }
+  // Another device saved in the meantime: keep its pages, put ours in where it did not touch them, and otherwise next to them.
+  function mergeInto(theirs) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), was = n => base && base.pages.find(p => p.name === n), pages = theirs.pages.slice();
+    layout.pages.forEach(p => {
+      if (same(p, was(p.name))) return;                                  // we did not change this one
+      const i = pages.findIndex(q => q.name === p.name);
+      if (i < 0) pages.push(p); else if (same(pages[i], was(p.name))) pages[i] = p;
+      else if (!same(pages[i], p)) { let n = p.name + ' (this device)'; while (pages.some(q => q.name === n)) n += ' 2'; pages.push({ ...p, name: n }); toast('Someone else changed this page too. Both are kept.'); }
+    });
+    agree(theirs); layout = { ...theirs, pages };
+  }
+  async function pushLayout() {
+    if (pushing || !canSync) return; pushing = true;
+    try {
+      const mine = JSON.stringify(layout), rev = layout.rev;
+      const r = await fetch('/layout.json', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Base-Rev': base ? base.rev ?? '' : '' }, body: mine });
+      if (r.status === 409) { const l = cleanLayout(await r.json()); if (l) { mergeInto(l); saveLayout(); redraw(renderCustom); } setSync(true); return; }
+      if (!r.ok) throw 0;
+      agree(JSON.parse(mine)); if (layout.rev === rev) setUnsent(false); setSync(true);
+    } catch { setSync(false); } finally { pushing = false; }
+  }
+  async function pullLayout() {
+    if (!served || pushing) return;
+    if (unsent && canSync) return pushLayout();                           // first what we still have to bring
+    try {
+      const r = await fetch('/layout.json', { cache: 'no-store' });
+      if (r.status === 404) { setSync(true); if (hasContent(layout)) { base = null; saveLayout(); } return; }
+      if (!r.ok) throw 0;
+      const l = cleanLayout(await r.json());
+      setSync(true);
+      if (!l || unsent || l.rev === layout.rev || $('#edSheet').classList.contains('open')) return;
+      if (!base && !layout.rev && hasContent(layout)) { mergeInto(l); saveLayout(); return redraw(renderCustom); }   // this device had pages of its own from before
+      layout = l; agree(l);
+      store.set('layout', JSON.stringify(l));
+      redraw(renderCustom);
+    } catch { setSync(false); }
+  }
+  function setSync(ok) { syncOk = ok; updateSyncNote(); }
+  function updateSyncNote() {
+    const n = $('#syncNote'), bad = syncOk === false || (unsent && syncOk !== null && syncOk !== true);
+    n.classList.toggle('bad', bad);
+    n.textContent = demo ? (editing ? 'Demo: changes are not kept.' : '') : bad ? "The PC can't be reached. Your changes are kept on this device and sent as soon as it is back."
+      : editing && canSync ? 'Changes save automatically and appear on every phone or laptop using this address.' : '';
+    n.style.display = n.textContent ? '' : 'none';
+  }
+
+  const layerAt = n => comp && comp.layers[n - 1];
+  // A control with its own label belongs to one clip, layer, column or deck (its id is saved): moved or in another deck, it never fires something else.
+  // Without a label it belongs to the position, and shows the name of whatever is there now.
+  const findLayer = w => comp && (w.lid ? comp.layers.find(L => L.id === w.lid) : layerAt(w.layer)) || null;
+  const findClip = w => { if (!comp) return null; if (w.cid) { for (const L of comp.layers) { const c = L.clips.find(x => x.id === w.cid); if (c) return c; } return null; } const L = findLayer(w); return L && L.clips[w.clip - 1] || null; };
+  const findIn = (list, id, n) => list && (id ? list.find(x => x.id === id) : list[n - 1]) || null;
+  const layerName = n => nm(layerAt(n) && layerAt(n).name, n, `Layer ${n}`);
+  const needsLayer = w => ['layerClear', 'bypass', 'solo', 'clip'].includes(w.type) || (w.type === 'fader' && /^layer/.test(w.target));
+
+  function faderParam(w) {
+    if (!comp) return null;
+    const L = findLayer(w);
+    switch (w.target) {
+      case 'master': return comp.master;
+      case 'xfader': return comp.crossfader && comp.crossfader.phase;
+      case 'layerMaster': return L && L.master;
+      case 'layerOpacity': return L && L.video && L.video.opacity;
+    }
+  }
+
+  // --- any parameter: discover everything controllable in a composition, layer or clip ---
+  function paramKind(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.id == null) return null;
+    const vt = String(o.valuetype || '');
+    if (/Event|Trigger/.test(vt)) return 'event';      // Resolume sends events (e.g. tap tempo) without a value
+    if (!('value' in o)) return null;
+    if (typeof o.value === 'boolean') return 'bool';
+    if (typeof o.value === 'number') return 'range';
+    if (/Choice/.test(vt) && Array.isArray(o.options)) return 'choice';
+    return null;
+  }
+  const pretty = k => String(k).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+  const fmtFor = p => {
+    const lo = p.min ?? 0, hi = p.max ?? 1, view = p.view || {}, suffix = String(view.suffix || '');
+    if (suffix.trim() && suffix.trim() !== '%') {   // use Resolume's own unit, e.g. " s" or " ms"
+      const m = view.multiplier || 1;
+      return x => (+x * m).toFixed((hi - lo) * m > 20 ? 0 : 1) + suffix;
+    }
+    return lo === 0 && hi === 1 ? x => Math.round(x * 100) + '%' : x => (+x).toFixed(hi - lo > 20 ? 0 : 2);
+  };
+
+  // --- transition time: each layer has its own; "all layers" moves them together ---
+  const transDur = L => {
+    const t = L && L.transition;
+    if (!t) return null;
+    if (paramKind(t.duration) === 'range') return t.duration;
+    const hit = Object.entries(t).find(([k, x]) => /duration/i.test(k) && paramKind(x) === 'range');
+    return hit ? hit[1] : null;
+  };
+  const transParams = w => (!comp ? [] : (w.tlayer ? [transDur(layerAt(w.tlayer))] : comp.layers.map(transDur)).filter(Boolean));
+  const secsToParam = (p, s) => (/ms/.test(String((p.view || {}).suffix || '')) ? s * 1000 : s);
+
+  function scopeOf(d) {
+    if (!comp) return null;
+    if (d.scope === 'layer' || d.scope === 'clip') {
+      const L = findLayer(d);
+      if (!L) return null;
+      if (d.scope === 'clip') {
+        const c = findClip(d);
+        return c ? { obj: c, prefix: ['layers', d.layer - 1, 'clips', d.clip - 1], skip: [] } : null;
+      }
+      return { obj: L, prefix: ['layers', d.layer - 1], skip: ['clips'] };
+    }
+    return { obj: comp, prefix: [], skip: ['layers', 'columns', 'decks', 'layergroups', 'clips'] };
+  }
+
+  function collectParams(d) {
+    const s = scopeOf(d);
+    if (!s) return [];
+    const out = [];
+    const walk = (o, path, labels, group, depth) => {
+      if (!o || typeof o !== 'object' || depth > 8) return;
+      if (path.length && paramKind(o)) {
+        const label = labels.join(' › ') || 'Value', full = s.prefix.concat(path);
+        out.push({ path: full, key: full.join('/'), label, group, full: group + ' › ' + label, param: o });
+        return;
+      }
+      if (Array.isArray(o)) {
+        const isFx = /effects$/.test(path[path.length - 1] || '');
+        o.forEach((el, i) => {
+          const n = (el && (typeof el.display_name === 'string' ? el.display_name : typeof el.name === 'string' ? el.name : nm(el.name, i + 1))) || `#${i + 1}`;
+          walk(el, path.concat(i), isFx ? [] : labels.concat(n), isFx ? n : group, depth + 1);
+        });
+        return;
+      }
+      for (const [k, val] of Object.entries(o)) {
+        if (depth === 0 && s.skip.includes(k)) continue;
+        if (!val || typeof val !== 'object') continue;
+        if (k === 'dashboard') { walk(val, path.concat(k), [], 'Dashboard', depth + 1); continue; }
+        // dashboard dials carry the name you gave them in Resolume ("Hue", "Distort")
+        const alt = val.view && val.view.alternative_name;
+        const name = alt ? `${alt} (${k})` : k === 'bypassed' ? 'On / Off' : k === 'crossfadergroup' ? 'Crossfader A/B' : pretty(k);
+        walk(val, path.concat(k), SILENT_KEYS.includes(k) ? labels : labels.concat(name), group, depth + 1);
+      }
+    };
+    walk(s.obj, [], [], 'General', 0);
+    return out;
+  }
+
+  // Find a saved setting again: by its position, or by its name if effects were reordered. When it is gone it is gone:
+  // taking whatever sits at that position now would make STROBE move another effect. Only dashboard dials may be renamed.
+  function paramFor(w) {
+    if (!comp) return null;
+    const list = collectParams(w), key = (w.path || []).join('/');
+    const atPath = list.find(x => x.key === key);
+    if (atPath && atPath.full === w.plabel) return atPath.param;
+    const byName = list.find(x => x.full === w.plabel);
+    if (byName) return byName.param;
+    return atPath && atPath.group === 'Dashboard' && /^Dashboard/.test(w.plabel || '') ? atPath.param : null;
+  }
+
+  function buildKnob(el, p, fmt, map = rangeMap(p)) {
+    el.classList.add('t-knob');
+    el.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="kbg" cx="50" cy="50" r="40" pathLength="100"/>' +
+      '<circle class="kfg" cx="50" cy="50" r="40" pathLength="100"/><text class="kt" x="50" y="57" text-anchor="middle"></text></svg>');
+    const fg = $('.kfg', el), txt = $('.kt', el);
+    const c = control(p, map, (t, real) => { fg.style.strokeDasharray = `${t * 75} 100`; txt.textContent = fmt(real); el.setAttribute('aria-valuenow', Math.round(t * 100)); });
+    drag(el, 'y', c, () => 150);
+    return c;
+  }
+
+  // TouchOSC-style vertical fader: drag up/down anywhere on it (moves relative to where you touch, so it never jumps)
+  function buildVFader(el, p, fmt, map = rangeMap(p)) {
+    el.classList.add('t-vfader');
+    el.insertAdjacentHTML('afterbegin', '<span class="vval"></span><div class="vtrack"><div class="vfill"></div><div class="vcap"></div></div>');
+    const fill = $('.vfill', el), cap = $('.vcap', el), val = $('.vval', el), track = $('.vtrack', el);
+    const c = control(p, map, (t, real) => { fill.style.height = cap.style.bottom = (t * 100) + '%'; val.textContent = fmt(real); el.setAttribute('aria-valuenow', Math.round(t * 100)); });
+    drag(el, 'y', c, () => Math.max(60, track.clientHeight));
+    return c;
+  }
+
+  function defaultLabel(w) {
+    switch (w.type) {
+      case 'param': return w.plabel ? w.plabel.replace(/^General › /, '') : 'Setting';
+      case 'clip': { const c = findClip(w); return (c && v(c.name)) || `L${w.layer} · Clip ${w.clip}`; }
+      case 'column': { const c = comp && comp.columns[w.column - 1]; return nm(c && c.name, w.column, `Column ${w.column}`); }
+      case 'deck': { const d = comp && comp.decks && comp.decks[w.deck - 1]; return nm(d && d.name, w.deck, `Deck ${w.deck}`); }
+      case 'layerClear': return `Clear ${layerName(w.layer)}`;
+      case 'bypass': return `Bypass ${layerName(w.layer)}`;
+      case 'solo': return `Solo ${layerName(w.layer)}`;
+      case 'fader': return /^layer/.test(w.target) ? `${layerName(w.layer)} ${w.target === 'layerMaster' ? 'master' : 'opacity'}` : FADERS[w.target];
+      case 'transition':
+        if (w.style === 'button') return w.secs ? `${w.secs}s` : 'Cut';
+        return w.tlayer ? `${layerName(w.tlayer)} transition` : 'Transition';
+      case 'tap': return 'TAP';
+      case 'resync': return 'Resync';
+      case 'clearAll': return 'Clear all (hold)';
+      case 'black': return w.secs ? `Fade to black ${w.secs}s` : 'Blackout';
+      case 'step': return w.dir < 0 ? '◀ Previous' : 'Next ▶';
+      case 'text': return 'Text';
+      default: return TYPES[w.type] || '';
+    }
+  }
+
+  function renderCustom() {
+    customUnwatch.forEach(f => f()); customUnwatch = [];
+    if (!editing) dragging.clear();
+    page = Math.max(0, Math.min(page, layout.pages.length - 1));
+    $('#view-custom').classList.toggle('editing', editing);
+    const pc = $('#pages'); pc.innerHTML = '';
+    layout.pages.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (i === page ? ' sel' : ''); b.textContent = p.name;
+      press(b, { tap: () => { page = i; store.set('page', i); redraw(renderCustom); } });
+      pc.appendChild(b);
+    });
+    $('#btnEdit').textContent = editing ? 'Done' : 'Edit';
+    $('#btnEdit').classList.toggle('primary', editing);
+    $('#editBar').style.display = editing ? '' : 'none';
+
+    // page grid + laptop designer
+    const P = pg(), grid = $('#cgrid');
+    const designer = editing && window.innerWidth >= 1000;
+    document.body.classList.toggle('designer', designer);
+    grid.style.setProperty('--cols', cols());
+    grid.style.setProperty('--rows', P.rows || 1);
+    grid.classList.toggle('fit', !!P.rows);
+    grid.classList.toggle('many', cols() > 6);
+    $('#pgCols').innerHTML = [2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option>${n}</option>`).join('');
+    $('#pgCols').value = cols();
+    $('#pgRows').innerHTML = '<option value="0">Scroll</option>' + [2, 3, 4, 5, 6, 7, 8, 10, 12].map(n => `<option value="${n}">${n} (fit screen)</option>`).join('');
+    $('#pgRows').value = P.rows || 0;
+    $('#devWrap').style.display = designer ? '' : 'none';
+    const dev = store.get('device', '360x700');
+    $('#pgDevice').value = dev;
+    $('#device').style.setProperty('--dw', dev.split('x')[0] + 'px');
+    $('#device').style.setProperty('--dh', dev.split('x')[1] + 'px');
+    updateSyncNote();
+
+    grid.innerHTML = '';
+    widgets().forEach((w, i) => grid.appendChild(buildWidget(w, i)));
+    if (editing) {
+      const add = document.createElement('button');
+      add.className = 'w add'; add.textContent = '+ Add';
+      add.onclick = () => openEditor(-1);
+      grid.appendChild(add);
+    }
+    $('#customEmpty').style.display = widgets().length || editing ? 'none' : '';
+    paintMode(); requestAnimationFrame(fitGrid); fitGrid();
+    prune();
+  }
+
+  // "Rows: N (fit screen)" pages fill the screen exactly, like TouchOSC. No square gets smaller than a fingertip: then the page scrolls.
+  const FINGER = 44;
+  function fitGrid() {
+    const grid = $('#cgrid'), gap = cols() > 6 ? 4 : 8;
+    grid.style.setProperty('--minw', editing ? 0 : cols() * FINGER + (cols() - 1) * gap + 24 + 'px');
+    if (!pg().rows || !$('#view-custom').classList.contains('active')) { grid.style.height = ''; return; }
+    let h;
+    if (document.body.classList.contains('designer')) h = $('#device').clientHeight - 16;
+    else h = window.innerHeight - (grid.getBoundingClientRect().top + window.scrollY) -
+      (document.body.classList.contains('perf') ? 46 : $('.dock').offsetHeight + 10);
+    grid.style.height = Math.max(pg().rows * FINGER + (pg().rows - 1) * gap, h) + 'px';
+  }
+  window.addEventListener('resize', () => {
+    if (document.body.classList.contains('designer') !== (editing && window.innerWidth >= 1000)) renderCustom(); else fitGrid();
+  });
+
+  // --- arrange: drag a control to move it, drag its corner to resize (edit mode, phone or laptop) ---
+  function cellMetrics() {
+    const grid = $('#cgrid'), cs = getComputedStyle(grid), r = grid.getBoundingClientRect();
+    const gap = parseFloat(cs.columnGap) || 8, padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+    const n = cols(), cw = (r.width - padL - padR - gap * (n - 1)) / n;
+    const tr = parseFloat(cs.gridTemplateRows);
+    return { left: r.left + padL, top: r.top + (parseFloat(cs.paddingTop) || 0), cw, rh: isNaN(tr) ? parseFloat(cs.gridAutoRows) : tr, gap };
+  }
+  // Give every control on the page a fixed square, taken from where it is drawn now, so nothing jumps while arranging.
+  function pinAll() {
+    const m = cellMetrics(), ws = widgets();
+    $('#cgrid').querySelectorAll('.w[data-i]').forEach(el => {
+      const r = el.getBoundingClientRect(), w = ws[+el.dataset.i];
+      w.x = Math.round((r.left - m.left) / (m.cw + m.gap)) + 1;
+      w.y = Math.round((r.top - m.top) / (m.rh + m.gap)) + 1;
+    });
+  }
+  const overlaps = (i, x, y, w, h) => widgets().some((o, j) => j !== i && o.x && o.y &&
+    x < o.x + fitW(o.w || 1) && o.x < x + w && y < o.y + (o.h || 1) && o.y < y + h);
+
+  function enableArrange(el, i) {
+    let start = null, mode = 'move', m = null, orig = null, moved = false, next = null;
+    el.onclick = null;
+    el.onpointerdown = e => {
+      e.preventDefault();
+      mode = e.target.classList.contains('rs') ? 'resize' : 'move';
+      start = { x: e.clientX, y: e.clientY }; moved = false; next = null;
+      try { el.setPointerCapture(e.pointerId); } catch {}
+    };
+    el.onpointermove = e => {
+      if (!start) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved) {
+        moved = true; pinAll(); m = cellMetrics();
+        const w = widgets()[i];
+        orig = { x: w.x, y: w.y, w: fitW(w.w || 1), h: w.h || 1 };
+        el.classList.add('dragging');
+      }
+      const n = cols(), rows = pg().rows;
+      let { x, y, w, h } = orig;
+      if (mode === 'move') {
+        x = Math.max(1, Math.min(n - w + 1, orig.x + Math.round(dx / (m.cw + m.gap))));
+        y = Math.max(1, orig.y + Math.round(dy / (m.rh + m.gap)));
+        if (rows) y = Math.min(y, Math.max(1, rows - h + 1));
+      } else {
+        w = Math.max(1, Math.min(n - x + 1, orig.w + Math.round(dx / (m.cw + m.gap))));
+        h = Math.max(1, orig.h + Math.round(dy / (m.rh + m.gap)));
+        if (rows) h = Math.min(h, rows - y + 1);
+      }
+      el.style.gridColumn = `${x} / span ${w}`;
+      el.style.gridRow = `${y} / span ${h}`;
+      const bad = overlaps(i, x, y, w, h);
+      el.classList.toggle('bad', bad);
+      next = bad ? null : { x, y, w, h };
+    };
+    el.onpointerup = el.onpointercancel = e => {
+      if (!start) return;
+      start = null;
+      if (!moved) { if (e.type === 'pointerup') openEditor(i); return; }
+      if (next) Object.assign(widgets()[i], next);   // dropped on top of another control: it goes back
+      commit();
+    };
+  }
+
+  function buildWidget(w, i) {
+    const el = document.createElement('div');
+    el.className = 'w t-' + w.type;
+    el.dataset.i = i;
+    const W = fitW(w.w || 1);
+    el.style.gridColumn = w.x ? `${Math.min(w.x, cols() - W + 1)} / span ${W}` : `span ${W}`;
+    el.style.gridRow = w.y ? `${w.y} / span ${w.h || 1}` : `span ${w.h || 1}`;
+    el.style.setProperty('--c', w.color || COLORS[0]);
+    const cw = (p, fn) => customUnwatch.push(watch(p, fn));
+    const act = fn => { if (!editing && fn) press(el, { tap: fn }); };
+    const missing = why => { el.classList.add('missing'); if (why) { const s = document.createElement('span'); s.className = 'vval'; s.textContent = why; el.append(s); } if (comp && !editing) act(() => toast(`"${w.label || defaultLabel(w)}" is not in this show or deck, so it does nothing.`)); };
+    const flash = () => { el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 120); };
+    const labelEl = () => { const s = document.createElement('span'); s.className = 'wlabel'; s.textContent = w.label || defaultLabel(w); if (clickMode && w.style === 'hold') s.textContent = s.textContent.replace(/\s*\(hold\)/i, ''); return s; };
+    const fader = (build, p, map) => { const c = build(el, p, fmtFor(p), map); customUnwatch.push(c.off); el.append(labelEl()); keys(el, c, w.label || defaultLabel(w)); };
+    // on a page that does not scroll a clip starts on the touch itself and hears when you let go (Piano clips need that)
+    const launch = (p, ok = () => true) => {
+      if (editing) return;
+      if (!pg().rows) return act(() => { if (ok()) trigger(p); });
+      let sent = false;
+      press(el, { start: () => { sent = ok() && down(p); }, end: () => { if (sent) upAgain(p); sent = false; } });
+    };
+    switch (w.type) {
+      case 'clip': {
+        const clip = findClip(w);
+        const th = document.createElement('span'); th.className = 'wthumb';
+        el.append(th, labelEl());
+        if (!clip) { missing(); break; }
+        let empty = false, seen = false;
+        cw(clip.connected, val => {
+          val = String(val || ''); empty = val === 'Empty';
+          el.classList.toggle('live', /^Connected/.test(val));
+          if (!empty && !seen) { seen = true; picture(th, clip); }
+        });
+        launch(path.clip(clip), () => !empty || (toast('There is no clip in this place.'), false));    // an empty place would clear the layer
+        break;
+      }
+      case 'column': {
+        const col = comp && findIn(comp.columns, w.colid, w.column);
+        el.append(labelEl());
+        if (!col) { missing(); break; }
+        cw(col.connected, val => el.classList.toggle('live', /^Connected/.test(val)));
+        launch(path.column(col));
+        break;
+      }
+      case 'deck': {
+        const d = comp && findIn(comp.decks, w.did, w.deck);
+        el.append(labelEl());
+        if (!d) { missing(); break; }
+        cw(deckState(d), val => el.classList.toggle('live', !!val));
+        act(() => choose(path.deck(d)));
+        break;
+      }
+      case 'step':
+        el.append(labelEl());
+        act(() => { stepColumn(w.dir < 0 ? -1 : 1); flash(); });
+        break;
+      case 'black': {
+        el.append(labelEl());
+        if (!comp || !comp.master) { missing(); break; }
+        cw(comp.master, x => el.classList.toggle('on', +x <= 0.001));
+        act(() => fadeBlack(w.secs || 0));
+        break;
+      }
+      case 'layerClear':
+        el.append(labelEl());
+        if (!findLayer(w)) { missing(); break; }
+        act(() => { if (choose(path.clear(findLayer(w)))) flash(); });
+        break;
+      case 'bypass': case 'solo': {
+        const L = findLayer(w), p = L && L[w.type === 'bypass' ? 'bypassed' : 'solo'];
+        el.append(labelEl());
+        if (!p) { missing(); break; }
+        let on = false;
+        cw(p, val => { on = !!val; el.classList.toggle('on', on); });
+        act(() => setParam(p, !on));
+        break;
+      }
+      case 'fader': {
+        const p = faderParam(w);
+        if (p && w.style === 'knob') { fader(buildKnob, p, rangeMap(p, w)); break; }
+        if (p && w.style === 'vfader') { fader(buildVFader, p, rangeMap(p, w)); break; }
+        el.innerHTML = '<div class="row"><input type="range" min="0" max="1" step="0.001"><span class="val"></span></div>';
+        el.prepend(labelEl());
+        if (!p) { missing(); $('.row', el).style.visibility = 'hidden'; break; }
+        customUnwatch.push(bindSlider($('input', el), $('.val', el), p, fmtFor(p), rangeMap(p, w)));
+        break;
+      }
+      case 'param': {
+        const p = paramFor(w), kind = paramKind(p), style = w.style || 'fader';
+        if (!kind) { el.append(labelEl()); missing(); break; }
+        const fmt = fmtFor(p), lo = p.min ?? 0, hi = p.max ?? 1;
+        if (style === 'fader' && kind === 'range') {
+          el.classList.add('t-fader');
+          el.innerHTML = '<div class="row"><input type="range"><span class="val"></span></div>';
+          el.prepend(labelEl());
+          customUnwatch.push(bindSlider($('input', el), $('.val', el), p, fmt, rangeMap(p, w)));
+          break;
+        }
+        if (style === 'knob' && kind === 'range') { fader(buildKnob, p, rangeMap(p, w)); break; }
+        if (style === 'vfader' && kind === 'range') { fader(buildVFader, p, rangeMap(p, w)); break; }
+        el.append(labelEl());
+        // "bypassed" is backwards for a performer: lit/on should mean the effect is running
+        const bypass = (w.path || [])[(w.path || []).length - 1] === 'bypassed';
+        const onV = kind === 'bool' ? !bypass : kind === 'event' ? true : kind === 'choice' ? (w.option ?? p.options[0]) : lo + (w.on ?? 100) / 100 * (hi - lo);
+        const offV = kind === 'bool' ? bypass : lo + (w.off ?? 0) / 100 * (hi - lo);
+        const isOn = x => kind === 'range' ? Math.abs(x - onV) <= (hi - lo) * 0.005 : x === onV;
+        let cur = p.value;
+        cw(p, x => {
+          cur = x; if (style !== 'button' && kind !== 'event') el.classList.toggle('on', isOn(x));
+          if (style === 'hold' && x !== undefined && !isOn(x)) rest.set(p.id + ':' + onV, x);      // where a hold goes back to
+        });
+        if (style === 'hold') {
+          el.classList.add('t-hold');
+          if (!editing && clickMode) {      // once for on, once more for off, on the touch itself. The server knows the value to go back to.
+            press(el, { start: () => {
+              const key = p.id + ':' + onV, was = rest.has(key) ? rest.get(key) : offV, off = isOn(cur);
+              if (kind === 'event') return trigger(byId(p.id));
+              if (!say({ action: 'set', parameter: byId(p.id), ...(off ? { value: was, back: true } : { value: onV, keep: was }) })) return;
+              cur = off ? was : onV; el.classList.toggle('on', !off); buzz();
+            } });
+          } else if (!editing) {
+            el.tabIndex = 0; el.setAttribute('role', 'button');
+            el.onpointerdown = e => { if (!e.button) holdStart(e.pointerId, el, p, kind, onV, offV); };      // letting go is heard for the whole window
+            el.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); holdStart('key', el, p, kind, onV, offV); } };
+            el.onkeyup = el.onblur = () => holdEnd('key');
+          }
+        } else if (style === 'toggle') {
+          act(() => setParam(p, isOn(cur) ? offV : onV));
+        } else {
+          act(() => { if (kind === 'event' ? trigger(byId(p.id)) : setParam(p, onV)) flash(); });
+        }
+        el.oncontextmenu = e => e.preventDefault();
+        break;
+      }
+      case 'transition': {
+        const ps = transParams(w);
+        if (!ps.length) { el.append(labelEl()); missing(); break; }
+        const p = { ...ps[0], also: ps.slice(1) }, fmt = fmtFor(p), map = rangeMap(p, w), st = w.style || 'vfader';
+        if (st === 'button') {
+          el.append(labelEl());
+          const target = Math.min(p.max ?? 10, secsToParam(p, w.secs || 0));
+          cw(p, x => el.classList.toggle('on', Math.abs(+x - target) < 1e-3));
+          act(() => { if (setParam(p, target)) buzz(); });   // stays lit while it is the current time
+          break;
+        }
+        if (st === 'knob') { fader(buildKnob, p, map); break; }
+        if (st === 'vfader') { fader(buildVFader, p, map); break; }
+        el.classList.add('t-fader');
+        el.innerHTML = '<div class="row"><input type="range"><span class="val"></span></div>';
+        el.prepend(labelEl());
+        customUnwatch.push(bindSlider($('input', el), $('.val', el), p, fmt, map));
+        break;
+      }
+      case 'bpm': {
+        const t = comp && comp.tempocontroller && comp.tempocontroller.tempo;
+        el.innerHTML = '<div class="bpmrow"><button data-d="-1" aria-label="Slower">−</button><span class="bpmval">—</span><button data-d="1" aria-label="Faster">+</button></div>';
+        if (!t) { missing(); break; }
+        let bpm = 0;
+        cw(t, val => { bpm = +val || 0; $('.bpmval', el).textContent = bpm ? bpm.toFixed(1) : '—'; });
+        if (!editing) el.querySelectorAll('[data-d]').forEach(b => press(b, { tap: () => setParam(t, Math.min(t.max ?? 500, Math.max(t.min ?? 20, Math.round((bpm + +b.dataset.d) * 100) / 100))) }));
+        break;
+      }
+      case 'tap': case 'resync': {
+        const tc = comp && comp.tempocontroller, p = tc && (w.type === 'tap' ? tc.tempo_tap : tc.resync || tc.tempo_resync);
+        el.append(labelEl());
+        if (!p) { missing(); break; }
+        if (!editing) press(el, { start: () => { if (trigger(byId(p.id))) flash(); } });
+        break;
+      }
+      case 'clearAll':
+        el.append(labelEl());
+        if (!editing) longPress(el, () => { if (clearAll()) flash(); });
+        break;
+      default:
+        el.append(labelEl());
+    }
+    if (editing) {
+      const rs = document.createElement('span'); rs.className = 'rs'; rs.title = 'Drag to resize';
+      el.appendChild(rs);
+      enableArrange(el, i);
+    }
+    return el;
+  }
+
+  const isContinuous = d => d.type === 'fader' || (['param', 'transition'].includes(d.type) && ['fader', 'vfader', 'knob'].includes(d.style));
+
+  function cleanWidget(d) {
+    const w = { type: d.type, w: d.w, h: d.h, color: d.color };
+    if (d.x && d.y) { w.x = d.x; w.y = d.y; }
+    if (d.label) w.label = d.label;
+    if (needsLayer(d)) w.layer = d.layer;
+    if (d.type === 'clip') w.clip = d.clip;
+    if (d.type === 'column') w.column = d.column;
+    if (d.type === 'deck') w.deck = d.deck;
+    // its own label ties it to that very clip, layer, column or deck (see findLayer)
+    if (d.label && comp) {
+      const L = needsLayer(d) || (d.type === 'param' && d.scope !== 'comp') ? findLayer(d) : null, c = d.type === 'clip' || d.scope === 'clip' && d.type === 'param' ? findClip(d) : null;
+      if (L) w.lid = L.id; else if (d.lid) w.lid = d.lid;
+      if (c) w.cid = c.id; else if (d.cid) w.cid = d.cid;
+      if (d.type === 'column') w.colid = (findIn(comp.columns, d.colid, d.column) || { id: d.colid }).id;
+      if (d.type === 'deck') w.did = (findIn(comp.decks, d.did, d.deck) || { id: d.did }).id;
+    } else ['lid', 'cid', 'colid', 'did'].forEach(k => { if (d[k] && d.label) w[k] = d[k]; });
+    if (d.type === 'step') w.dir = d.dir < 0 ? -1 : 1;
+    if (d.type === 'black') w.secs = d.secs || 0;
+    if (d.type === 'fader') { w.target = d.target; if (d.style === 'knob' || d.style === 'vfader') w.style = d.style; }
+    if (d.type === 'transition') {
+      w.tlayer = d.tlayer || 0; w.style = d.style;
+      if (d.style === 'button') w.secs = d.secs || 0;
+    }
+    if (d.type === 'param') {
+      Object.assign(w, { scope: d.scope, path: d.path, plabel: d.plabel, style: d.style });
+      if (d.scope !== 'comp') w.layer = d.layer;
+      if (d.scope === 'clip') w.clip = d.clip;
+      if (['hold', 'toggle', 'button'].includes(d.style)) { w.on = d.on; w.off = d.off; if (d.option != null) w.option = d.option; }
+    }
+    if (isContinuous(d)) {
+      if (d.rmin !== 0 || d.rmax !== 100) { w.rmin = d.rmin; w.rmax = d.rmax; }
+      if (d.invert) w.invert = true;
+    }
+    return w;
+  }
+
+  function openEditor(i) {
+    draftIndex = i;
+    const defaults = { type: 'clip', layer: 1, clip: 1, column: 1, deck: 1, target: 'master', w: 1, h: 1, color: COLORS[0], label: '',
+      scope: 'comp', path: null, plabel: '', style: 'fader', on: 100, off: 0, option: null, rmin: 0, rmax: 100, invert: false,
+      tlayer: 0, secs: 0 };
+    draft = { ...defaults, ...(i >= 0 ? widgets()[i] : {}) };
+    if (comp) {   // show where the clip or layer it belongs to is now
+      const spot = (list, id, k) => { const n = id && list ? list.findIndex(x => x.id === id) + 1 : 0; if (n) draft[k] = n; };
+      spot(comp.layers, draft.lid, 'layer'); spot(comp.columns, draft.colid, 'column'); spot(comp.decks, draft.did, 'deck');
+      if (findLayer(draft)) spot(findLayer(draft).clips, draft.cid, 'clip');
+    }
+    $('#edTitle').textContent = i >= 0 ? 'Edit control' : 'Add control';
+    $('#edSheet p').textContent = comp ? '' : 'Not connected: names are unknown, but you can still pick numbers.';
+    $('#edMove').style.display = i >= 0 ? '' : 'none';
+    renderForm();
+    $('#edSheet').classList.add('open');
+  }
+
+  function renderForm() {
+    const f = $('#edForm'); f.innerHTML = '';
+    const field = (name, node) => {
+      const d = document.createElement('div'); d.className = 'f';
+      d.append(name, node); f.appendChild(d); return node;
+    };
+    const select = (name, opts, cur, onPick) => {
+      const s = document.createElement('select');
+      opts.forEach(([val, txt]) => { const o = document.createElement('option'); o.value = val; o.textContent = txt; s.appendChild(o); });
+      s.value = cur;
+      s.onchange = () => { onPick(s.value); renderForm(); };
+      return field(name, s);
+    };
+    const seg = (name, opts, cur, onPick) => {
+      const d = document.createElement('div'); d.className = 'seg';
+      opts.forEach(([val, txt]) => {
+        const b = document.createElement('button');
+        b.textContent = txt; b.className = val === cur ? 'sel' : '';
+        b.onclick = () => { onPick(val); renderForm(); };
+        d.appendChild(b);
+      });
+      return field(name, d);
+    };
+    const numbered = (n, nameOf) => Array.from({ length: Math.max(n, 1) }, (_, k) => [String(k + 1), `${k + 1}: ${nameOf(k + 1)}`]);
+
+    const hint = t => { const d = document.createElement('div'); d.className = 'hint'; d.textContent = t; f.appendChild(d); };
+    const num = (name, val, onSet) => {
+      const i = document.createElement('input');
+      i.type = 'number'; i.min = 0; i.max = 100; i.inputMode = 'numeric'; i.value = val;
+      i.oninput = () => onSet(Math.max(0, Math.min(100, +i.value || 0)));
+      field(name, i);
+    };
+    const setStyle = val => { draft.style = val; [draft.w, draft.h] = STYLE_SIZE[val]; draft.w = fitW(draft.w); };
+
+    select('Type', Object.entries(TYPES), draft.type, val => {
+      draft.type = val;
+      [draft.w, draft.h] = DEF_SIZE[val] || [1, 1];
+      draft.w = fitW(draft.w);
+      if (val === 'fader' || val === 'param') draft.style = 'fader';
+      if (val === 'transition') draft.style = 'vfader';
+    });
+    if (draft.type === 'fader') {
+      select('Controls', Object.entries(FADERS), draft.target, val => draft.target = val);
+      seg('Style', ['fader', 'vfader', 'knob'].map(s => [s, STYLE_NAMES[s]]), ['knob', 'vfader'].includes(draft.style) ? draft.style : 'fader', setStyle);
+    }
+    if (draft.type === 'param') {
+      select('Where', [['comp', 'Composition']].concat(numbered(comp ? comp.layers.length : 0, layerName).reverse()),
+        draft.scope === 'comp' ? 'comp' : String(draft.layer), val => {
+          delete draft.lid; delete draft.cid;
+          if (val === 'comp') draft.scope = 'comp'; else { draft.scope = 'layer'; draft.layer = +val; }
+          draft.path = null;
+        });
+      if (draft.scope !== 'comp') {
+        const L = layerAt(draft.layer);
+        select('Layer or one of its clips', [[0, 'The layer itself']].concat(numbered(L ? L.clips.length : 0, n => (L && v(L.clips[n - 1].name)) || '(empty)')),
+          draft.scope === 'clip' ? draft.clip : 0, val => {
+            delete draft.cid;
+            if (+val) { draft.scope = 'clip'; draft.clip = +val; } else draft.scope = 'layer';
+            draft.path = null;
+          });
+      }
+      const list = collectParams(draft);
+      if (!list.length) {
+        hint(comp ? 'Nothing to control here. Add an effect to it in Resolume first.' : 'Connect to Resolume first to see its effects and settings.');
+      } else {
+        let cur = draft.path && list.find(x => x.key === draft.path.join('/'));
+        if (!cur) {
+          cur = list.find(x => x.group !== 'General' && paramKind(x.param) === 'range') || list.find(x => x.group !== 'General') || list[0];
+          draft.path = cur.path; draft.plabel = cur.full;
+        }
+        const s = document.createElement('select');
+        const groups = new Map();
+        list.forEach(x => { if (!groups.has(x.group)) groups.set(x.group, []); groups.get(x.group).push(x); });
+        [...groups].sort((a, b) => (a[0] === 'General') - (b[0] === 'General')).forEach(([g, items]) => {
+          const og = document.createElement('optgroup');
+          og.label = g === 'General' ? 'Other settings' : g === 'Dashboard' ? 'Dashboard dials' : 'Effect: ' + g;
+          items.forEach(x => { const o = document.createElement('option'); o.value = x.key; o.textContent = x.label; og.appendChild(o); });
+          s.appendChild(og);
+        });
+        s.value = cur.key;
+        s.onchange = () => { const x = list.find(y => y.key === s.value); draft.path = x.path; draft.plabel = x.full; renderForm(); };
+        field('Setting', s);
+
+        const kind = paramKind(cur.param), styles = STYLES[kind];
+        if (!styles.includes(draft.style)) setStyle(styles[0]);
+        seg('Style', styles.map(st => [st, STYLE_NAMES[st]]), draft.style, setStyle);
+        if (kind === 'range' && !['fader', 'knob'].includes(draft.style)) {
+          num({ hold: 'Value while held (%)', toggle: 'On value (%)', button: 'Set to (%)' }[draft.style], draft.on, x => draft.on = x);
+          if (draft.style === 'toggle') num('Off value (%)', draft.off, x => draft.off = x);
+        }
+        if (kind === 'choice') {
+          if (draft.option == null || !cur.param.options.includes(draft.option)) draft.option = cur.param.options[0];
+          select('Set to', cur.param.options.map(o => [o, o]), draft.option, val => draft.option = val);
+        }
+        hint({ fader: 'Slide to change it.', vfader: 'Drag up or down on it.', knob: 'Drag up or down on the knob to turn it.',
+          hold: 'Active only while your finger is on it. Let go and it goes back to how it was. The Hold / Click button on top of My Pages can make it click on and off instead.',
+          toggle: 'Tap to switch on, tap again to switch off.', button: 'Tap to set it.' }[draft.style] +
+          (kind === 'bool' && /On \/ Off$/.test(cur.label) ? ' Lit means the effect is running.' : ''));
+      }
+    }
+    if (needsLayer(draft)) {
+      select('Layer', numbered(comp ? comp.layers.length : 8, layerName).reverse(), draft.layer, val => { draft.layer = +val; delete draft.lid; delete draft.cid; });
+    }
+    if (draft.type === 'clip') {
+      const L = layerAt(draft.layer);
+      select('Clip', numbered(L ? L.clips.length : 8, n => (L && L.clips[n - 1] && v(L.clips[n - 1].name)) || '(empty)'), draft.clip, val => { draft.clip = +val; delete draft.cid; });
+    }
+    if (draft.type === 'column') {
+      select('Column', numbered(comp ? comp.columns.length : 8, n => nm(comp && comp.columns[n - 1].name, n, `Column ${n}`)), draft.column, val => { draft.column = +val; delete draft.colid; });
+    }
+    if (draft.type === 'deck') {
+      const decks = comp && comp.decks;
+      select('Deck', numbered(decks ? decks.length : 4, n => nm(decks && decks[n - 1].name, n, `Deck ${n}`)), draft.deck, val => { draft.deck = +val; delete draft.did; });
+    }
+    if (draft.type === 'step') seg('Which way', [[-1, '◀ Previous'], [1, 'Next ▶']], draft.dir < 0 ? -1 : 1, val => draft.dir = val);
+    if (draft.type === 'black') { seg('Fade time', [0, 1, 2, 4, 8].map(n => [n, n ? n + ' s' : 'Cut']), draft.secs || 0, val => draft.secs = val); hint('Tap: the whole picture fades to black. Tap again: it comes back to the level it had.'); }
+    if (draft.type === 'transition') {
+      select('Which layers', [['0', 'All layers together']].concat(numbered(comp ? comp.layers.length : 8, layerName).reverse()),
+        String(draft.tlayer || 0), val => draft.tlayer = +val);
+      if (!['vfader', 'fader', 'knob', 'button'].includes(draft.style)) setStyle('vfader');
+      seg('Style', ['vfader', 'fader', 'knob', 'button'].map(s => [s, s === 'button' ? 'Preset' : STYLE_NAMES[s]]), draft.style, setStyle);
+      if (draft.style === 'button') {
+        const i = document.createElement('input');
+        i.type = 'number'; i.min = 0; i.max = 10; i.step = 0.1; i.inputMode = 'decimal'; i.value = draft.secs || 0;
+        i.oninput = () => draft.secs = Math.max(0, +i.value || 0);
+        field('Seconds (0 = hard cut)', i);
+      }
+      hint('How long Resolume blends from one clip to the next when you launch a clip. 0 = hard cut.');
+    }
+    if (isContinuous(draft) && (draft.type === 'fader' || draft.type === 'transition' || draft.path)) {
+      num('Range from (%)', draft.rmin, x => draft.rmin = x);
+      num('Range to (%)', draft.rmax, x => draft.rmax = x);
+      hint('The whole fader or knob only moves between these. E.g. 20 to 60 keeps it from going too low or too high.');
+      seg('Direction', [[false, 'Normal'], [true, 'Inverted']], !!draft.invert, val => draft.invert = val);
+    }
+    if (draft.type !== 'bpm') {
+      const inp = document.createElement('input');
+      inp.value = draft.label || '';
+      inp.placeholder = draft.type === 'text' ? 'Section title' : defaultLabel(draft) + ' (automatic)';
+      inp.oninput = () => draft.label = inp.value;
+      field(draft.type === 'text' ? 'Text' : 'Label (leave empty to use the name from Resolume)', inp);
+      if (['clip', 'column', 'deck'].includes(draft.type)) hint('With your own label the button belongs to exactly this one, also when it moves in Resolume. Without a label it fires whatever is in that place, and shows its name.');
+    }
+    const sw = document.createElement('div'); sw.className = 'swatches';
+    COLORS.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (draft.color === c ? ' sel' : ''); b.style.background = c;
+      b.setAttribute('aria-label', c);
+      b.onclick = () => { draft.color = c; renderForm(); };
+      sw.appendChild(b);
+    });
+    field('Colour', sw);
+    seg('Width (squares)', Array.from({ length: cols() }, (_, k) => [k + 1, String(k + 1)]), Math.min(draft.w, cols()), val => draft.w = val);
+    seg('Height (squares)', [1, 2, 3, 4, 5, 6].map(k => [k, String(k)]), draft.h, val => draft.h = val);
+    hint('In Edit mode you can also drag a control to move it, and drag its bottom-right corner to resize it.');
+  }
+
+  const closeEd = () => $('#edSheet').classList.remove('open');
+  const commit = () => { saveLayout(); renderCustom(); };
+  $('#edCancel').onclick = closeEd;
+  $('#edSave').onclick = () => {
+    const w = cleanWidget(draft);
+    if (draftIndex >= 0) widgets()[draftIndex] = w; else widgets().push(w);
+    closeEd(); commit();
+  };
+  $('#edDel').onclick = () => { widgets().splice(draftIndex, 1); closeEd(); commit(); };
+  $('#edDup').onclick = () => { widgets().splice(draftIndex + 1, 0, cleanWidget(draft)); closeEd(); commit(); };
+  const move = d => {
+    const ws = widgets(), j = draftIndex + d;
+    if (j < 0 || j >= ws.length) return;
+    [ws[draftIndex], ws[j]] = [ws[j], ws[draftIndex]];
+    draftIndex = j; commit();
+  };
+  $('#edLeft').onclick = () => move(-1);
+  $('#edRight').onclick = () => move(1);
+
+  $('#btnEdit').onclick = () => { editing = !editing; if (!editing) closeEd(); renderCustom(); };
+  $('#pgCols').onchange = e => { pg().cols = +e.target.value; commit(); };
+  $('#pgRows').onchange = e => { pg().rows = +e.target.value; commit(); };
+  $('#pgDevice').onchange = e => { store.set('device', e.target.value); renderCustom(); };
+
+  // Hold or click for STROBE, BLACKOUT and the like: chosen per phone
+  let clickMode = store.get('click', '') === '1';
+  function paintMode() {
+    const b = $('#btnMode'); b.textContent = clickMode ? 'Click' : 'Hold'; b.classList.toggle('primary', clickMode);
+    b.setAttribute('aria-label', clickMode ? 'Hold buttons click on and off. Switch to hold.' : 'Hold buttons work while you hold them. Switch to click on and off.');
+    b.style.display = !editing && widgets().some(w => w.style === 'hold') ? '' : 'none';
+  }
+  press($('#btnMode'), { tap: () => {
+    clickMode = !clickMode; store.set('click', clickMode ? '1' : ''); redraw(renderCustom);
+    toast(clickMode ? 'Click: tap once for on, tap again for off.' : 'Hold: on only while your finger is on it.');
+  } });
+
+  // full-screen performance mode: only your page, no menus (tap ✕ in the corner to leave)
+  $('#btnPerf').onclick = () => {
+    editing = false; closeEd();
+    document.body.classList.add('perf');
+    try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r) r.catch(() => {}); } catch {}
+    renderCustom();
+  };
+  longPress($('#perfExit'), () => {
+    document.body.classList.remove('perf');
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+    redraw(renderCustom);
+  });
+
+  // ✨ Layout gallery: ready-made pages built from the open composition, laid out like TouchOSC templates
+  const tint = i => COLORS[i % 6];
+  const pw = (x, style, label, color, pos, extra) => ({ type: 'param', scope: 'comp', path: x.path, plabel: x.full, style, label, color, ...pos, ...extra });
+  // finds a composition effect setting by effect name, e.g. fxSetting(/^strobe$/i, 'Opacity')
+  const fxSetting = (re, label) => collectParams({ scope: 'comp' }).find(x => re.test(x.group) && x.label === label);
+  const blackout = pos => ({ type: 'param', scope: 'comp', path: ['master'], plabel: 'General › Master', style: 'hold', on: 0, off: 100,
+    label: 'BLACKOUT (hold)', color: COLORS[7], ...pos });
+
+  function tplMixer() {
+    const nL = Math.min(comp.layers.length, 12), pg = { name: 'Layers', cols: Math.max(4, nL), rows: 6, widgets: [] };
+    for (let i = 1; i <= nL; i++) {
+      pg.widgets.push({ type: 'fader', target: 'layerMaster', layer: i, style: 'vfader', label: 'L' + i, color: tint(i - 1), x: i, y: 1, w: 1, h: 4 });
+      pg.widgets.push({ type: 'bypass', layer: i, label: 'B', color: tint(i - 1), x: i, y: 5, w: 1, h: 1 });
+      pg.widgets.push({ type: 'solo', layer: i, label: 'S', color: tint(i - 1), x: i, y: 6, w: 1, h: 1 });
+    }
+    return pg;
+  }
+  function tplFx() {
+    const all = collectParams({ scope: 'comp' }), pg = { name: 'FX', cols: 8, rows: 7, widgets: [] };
+    all.filter(x => x.group === 'Dashboard' && paramKind(x.param) === 'range').slice(0, 8)
+      .forEach((x, k) => pg.widgets.push(pw(x, 'knob', x.label.replace(/ \(Link \d+\)$/, ''), COLORS[2], { x: k + 1, y: 1, w: 1, h: 2 })));
+    all.filter(x => !['General', 'Dashboard', 'Transform'].includes(x.group) && x.label === 'Opacity').slice(0, 8)
+      .forEach((x, k) => pg.widgets.push(pw(x, 'vfader', x.group, tint(k), { x: k + 1, y: 3, w: 1, h: 3 })));
+    pg.widgets.push({ type: 'fader', target: 'xfader', label: 'Crossfader  A ⇄ B', color: COLORS[4], x: 1, y: 6, w: 8, h: 1 },
+      { type: 'tap', color: COLORS[0], x: 1, y: 7, w: 2, h: 1 }, { type: 'resync', color: COLORS[1], x: 3, y: 7, w: 2, h: 1 },
+      { type: 'bpm', color: COLORS[7], x: 5, y: 7, w: 2, h: 1 }, { type: 'clearAll', color: COLORS[2], x: 7, y: 7, w: 2, h: 1 });
+    return pg;
+  }
+  function tplDrops() {
+    const pg = { name: 'Drops', cols: 4, rows: 6, widgets: [] }, add = (x, ...a) => x && pg.widgets.push(pw(x, ...a));
+    add(fxSetting(/^strobe$/i, 'Opacity'), 'hold', 'STROBE', COLORS[2], { x: 1, y: 1, w: 2, h: 2 }, { on: 100, off: 0 });
+    add(fxSetting(/invert/i, 'Opacity'), 'hold', 'INVERT', COLORS[4], { x: 3, y: 1, w: 2, h: 2 }, { on: 100, off: 0 });
+    pg.widgets.push(blackout({ x: 1, y: 3, w: 4, h: 1 }));
+    add(fxSetting(/shift ?rgb|rgb/i, 'Opacity'), 'vfader', 'RGB split', COLORS[6], { x: 1, y: 4, w: 1, h: 3 });
+    add(fxSetting(/^blur$/i, 'Opacity'), 'vfader', 'Blur', COLORS[1], { x: 2, y: 4, w: 1, h: 3 });
+    add(fxSetting(/stop ?motion/i, 'Opacity'), 'toggle', 'Stop Motion', COLORS[3], { x: 3, y: 4, w: 2, h: 1 }, { on: 100, off: 0 });
+    add(fxSetting(/^strobe$/i, 'Frequency'), 'knob', 'Strobe speed', COLORS[2], { x: 3, y: 5, w: 2, h: 2 });
+    return pg;
+  }
+  function tplClips() {
+    const colsUsed = usedColumns().slice(0, 8), n = Math.max(4, colsUsed.length), pg = { name: 'Clips', cols: n, rows: 0, widgets: [] };
+    colsUsed.forEach((c, k) => pg.widgets.push({ type: 'column', column: c, color: COLORS[0], x: k + 1, y: 1, w: 1, h: 1 }));
+    let y = 2;
+    for (let li = comp.layers.length; li >= 1; li--) {      // top layer first, like Resolume
+      const L = comp.layers[li - 1];
+      const here = colsUsed.map((c, k) => [c, k]).filter(([c]) => L.clips[c - 1] && v(L.clips[c - 1].connected) !== 'Empty');
+      if (!here.length) continue;
+      here.forEach(([c, k]) => pg.widgets.push({ type: 'clip', layer: li, clip: c, color: tint(li - 1), x: k + 1, y, w: 1, h: 1 }));
+      y++;
+    }
+    return pg;
+  }
+  function tplScenes() {
+    const pg = { name: 'Scenes', cols: 3, rows: 0, widgets: [] };
+    pg.widgets.push({ type: 'step', dir: -1, color: COLORS[7], x: 1, y: 1, w: 1, h: 1 }, { type: 'step', dir: 1, color: COLORS[0], x: 2, y: 1, w: 2, h: 1 });
+    let y = 2;
+    if ((comp.decks || []).length > 1) {
+      pg.widgets.push({ type: 'text', label: 'Decks', color: COLORS[1], x: 1, y: y++, w: 3, h: 1 });
+      comp.decks.forEach((d, k) => pg.widgets.push({ type: 'deck', deck: k + 1, color: COLORS[1], x: (k % 3) + 1, y: y + Math.floor(k / 3), w: 1, h: 1 }));
+      y += Math.ceil(comp.decks.length / 3);
+    }
+    pg.widgets.push({ type: 'text', label: 'Columns', color: COLORS[0], x: 1, y: y++, w: 3, h: 1 });
+    usedColumns().forEach((c, k) => pg.widgets.push({ type: 'column', column: c, color: COLORS[0], x: (k % 3) + 1, y: y + Math.floor(k / 3), w: 1, h: 1 }));
+    return pg;
+  }
+  function tplTrans() {
+    const pg = { name: 'Transitions', cols: 6, rows: 6, widgets: [] };
+    pg.widgets.push({ type: 'transition', tlayer: 0, style: 'vfader', label: 'All layers', color: COLORS[4], x: 1, y: 1, w: 2, h: 6 });
+    [0, 0.5, 1, 2, 4].forEach((s, k) => pg.widgets.push({ type: 'transition', tlayer: 0, style: 'button', secs: s, color: COLORS[4], x: 3, y: k + 1, w: 2, h: 1 }));
+    pg.widgets.push({ type: 'fader', target: 'xfader', label: 'Crossfader', color: COLORS[3], x: 3, y: 6, w: 2, h: 1 });
+    comp.layers.slice(0, 10).forEach((L, k) => pg.widgets.push({ type: 'transition', tlayer: k + 1, style: 'knob', label: 'L' + (k + 1),
+      color: tint(k), x: 5 + (k % 2), y: Math.floor(k / 2) + 1, w: 1, h: 1 }));
+    return pg;
+  }
+  function tplAllIn1() {
+    const nL = Math.min(comp.layers.length, 8), pg = { name: 'All-in-one', cols: 12, rows: 6, widgets: [] }, add = (x, ...a) => x && pg.widgets.push(pw(x, ...a));
+    for (let i = 1; i <= nL; i++) {
+      pg.widgets.push({ type: 'fader', target: 'layerMaster', layer: i, style: 'vfader', label: 'L' + i, color: tint(i - 1), x: i, y: 1, w: 1, h: 4 });
+      pg.widgets.push({ type: 'bypass', layer: i, label: 'B', color: tint(i - 1), x: i, y: 5, w: 1, h: 1 });
+    }
+    add(fxSetting(/^strobe$/i, 'Opacity'), 'hold', 'STROBE', COLORS[2], { x: 9, y: 1, w: 2, h: 2 }, { on: 100, off: 0 });
+    add(fxSetting(/invert/i, 'Opacity'), 'hold', 'INVERT', COLORS[4], { x: 11, y: 1, w: 2, h: 2 }, { on: 100, off: 0 });
+    pg.widgets.push(blackout({ x: 9, y: 3, w: 4, h: 1 }));
+    pg.widgets.push({ type: 'transition', tlayer: 0, style: 'vfader', label: 'Transition', color: COLORS[4], x: 9, y: 4, w: 1, h: 2 });
+    add(fxSetting(/shift ?rgb|rgb/i, 'Opacity'), 'vfader', 'RGB', COLORS[6], { x: 10, y: 4, w: 1, h: 2 });
+    add(fxSetting(/^blur$/i, 'Opacity'), 'vfader', 'Blur', COLORS[1], { x: 11, y: 4, w: 1, h: 2 });
+    pg.widgets.push({ type: 'tap', color: COLORS[0], x: 12, y: 4, w: 1, h: 1 }, { type: 'resync', label: 'Sync', color: COLORS[1], x: 12, y: 5, w: 1, h: 1 },
+      { type: 'fader', target: 'xfader', label: 'Crossfader  A ⇄ B', color: COLORS[3], x: 1, y: 6, w: 8, h: 1 },
+      { type: 'bpm', color: COLORS[7], x: 9, y: 6, w: 4, h: 1 });
+    return pg;
+  }
+  const TEMPLATES = [
+    { icon: '🎚', name: 'Layer mixer', desc: 'A vertical fader for every layer, with B (bypass) and S (solo) under each one.', make: tplMixer },
+    { icon: '🎛', name: 'FX rack', desc: 'Your dashboard dials as knobs, a fader for every composition effect, crossfader, TAP, Resync and BPM.', make: tplFx },
+    { icon: '⚡', name: 'Drops', desc: 'STROBE and INVERT hold buttons, BLACKOUT, RGB split and Blur faders, Stop Motion, strobe speed.', make: tplDrops },
+    { icon: '🎬', name: 'Clip launcher', desc: 'Your clips with thumbnails, one row per layer, and a launch button for each column on top.', make: tplClips },
+    { icon: '🎞', name: 'Scenes', desc: 'Big buttons for your decks and columns: change the whole look with one tap.', make: tplScenes },
+    { icon: '⏱', name: 'Transitions', desc: 'Transition time for all layers, Cut / 0.5s / 1s / 2s / 4s presets, and a knob for each layer.', make: tplTrans },
+    { icon: '📱', name: 'All-in-one (sideways)', desc: 'For the phone turned sideways or a tablet: layer faders, drops, transition, crossfader and tempo on one page.', make: tplAllIn1 },
+  ];
+  function addTemplates(list) {
+    if (!comp) { $('#galErr').textContent = 'Connect to Resolume first.'; return; }
+    const first = layout.pages.length;
+    list.forEach(t => {
+      const p = t.make();
+      if (layout.pages.some(q => q.name === p.name)) p.name += ' ' + (layout.pages.filter(q => q.name.startsWith(p.name)).length + 1);
+      layout.pages.push(p);
+    });
+    page = first;
+    $('#galSheet').classList.remove('open');
+    commit();
+  }
+  $('#pgStarter').onclick = () => {
+    $('#galErr').textContent = comp ? '' : 'Connect to Resolume first so the layouts can use your layers and effects.';
+    const g = $('#galList'); g.innerHTML = '';
+    TEMPLATES.forEach(t => {
+      const b = document.createElement('button');
+      b.className = 'gal';
+      b.innerHTML = `<span class="gi">${t.icon}</span><div><b>${esc(t.name)}</b><span>${esc(t.desc)}</span></div>`;
+      b.onclick = () => addTemplates([t]);
+      g.appendChild(b);
+    });
+    $('#galSheet').classList.add('open');
+  };
+  $('#galAll').onclick = () => addTemplates(TEMPLATES);
+  $('#galClose').onclick = () => $('#galSheet').classList.remove('open');
+  $('#pgAdd').onclick = () => {
+    const name = prompt('Name for the new page', `Page ${layout.pages.length + 1}`);
+    if (name == null) return;
+    layout.pages.push({ name: name.trim() || `Page ${layout.pages.length + 1}`, widgets: [] });
+    page = layout.pages.length - 1; commit();
+  };
+  $('#pgRename').onclick = () => {
+    const p = layout.pages[page], name = prompt('Rename page', p.name);
+    if (name && name.trim()) { p.name = name.trim(); commit(); }
+  };
+  $('#pgDel').onclick = () => {
+    if (layout.pages.length === 1) {
+      if (!confirm('Remove everything on this page?')) return;
+      layout.pages[0].widgets = [];
+    } else {
+      if (!confirm(`Delete the page "${layout.pages[page].name}"?`)) return;
+      layout.pages.splice(page, 1);
+    }
+    commit();
+  };
+
+  function openIO(mode) {
+    const exp = mode === 'export', t = $('#ioText'), go = $('#ioGo');
+    $('#ioErr').textContent = '';
+    $('#ioTitle').textContent = exp ? 'Export layout' : 'Import layout';
+    $('#ioHint').textContent = exp
+      ? 'Copy this text and save it somewhere (notes, chat to yourself). Paste it into Import to restore it or use it on another phone.'
+      : 'Paste a layout you exported. This replaces all your current pages.';
+    t.value = exp ? JSON.stringify(layout) : '';
+    t.readOnly = exp;
+    go.textContent = exp ? 'Copy' : 'Import';
+    go.onclick = exp ? async () => {
+      try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); }
+      go.textContent = 'Copied!';
+    } : () => {
+      try {
+        const l = cleanLayout(JSON.parse(t.value));
+        if (!l) throw 0;
+        layout = l; page = 0;
+        $('#ioSheet').classList.remove('open'); commit();
+      } catch { $('#ioErr').textContent = "That doesn't look like an exported layout."; }
+    };
+    $('#ioSheet').classList.add('open');
+  }
+  $('#lyExport').onclick = () => openIO('export');
+  $('#lyImport').onclick = () => openIO('import');
+  $('#ioCancel').onclick = () => $('#ioSheet').classList.remove('open');
+  ['#edSheet', '#ioSheet', '#galSheet'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('open'); }));
+
+  // ---------- UI chrome ----------
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + b.dataset.view));
+    store.set('view', b.dataset.view);
+    scrollTo(0, 0);
+    fitGrid();
+  });
+  const lastView = store.get('view', 'clips');
+  const navBtn = $(`nav button[data-view="${lastView}"]`); if (navBtn) navBtn.click();
+
+  async function openSheet() {
+    $('#sheet').classList.add('open'); $('#err').textContent = '';
+    $('#connText').textContent = linkText()[1] || 'Connected to Resolume.'; $('#connPhone').innerHTML = '';
+    if (why === 'other') $('#connText').textContent = `Something else on the PC answers at ${at}. REAPER's web remote uses port 8080 too. Close it, or in Arena choose another number: Preferences → Webserver → Port, for example 8082. It is found again by itself.`;
+    else if (why === 'closed') $('#connText').textContent = 'On the PC: open Arena, then Preferences → Webserver → switch on "Enable Webserver & REST API". It connects by itself.';
+    if (demo || !served) return;
+    try {
+      const c = await (await fetch('/settings')).json();
+      $('#inArena').value = c.auto ? '' : c.arena; $('#inArena').placeholder = c.arena || '';
+      $('#connPhone').innerHTML = `<p>${c.qr ? `<img src="${esc(c.qr)}" alt="QR code for the phone" style="float:left;margin-right:14px;border-radius:6px">Scan this with the phone's camera (same Wi-Fi), or open:` : 'On the phone (same Wi-Fi) open:'}<br>${c.urls.map(u => `<b>${esc(u)}</b>`).join('<br>')}</p><div style="clear:both"></div>`;
+    } catch {}
+  }
+  function closeSheet() { $('#sheet').classList.remove('open'); }
+  $('#btnConn').onclick = openSheet; $('#btnConnClose').onclick = closeSheet;
+  $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+  $('#bar').onclick = () => { if (demo) location.href = location.pathname; else openSheet(); };
+  $('#btnGo').onclick = async () => {
+    const a = $('#inArena').value.trim().replace(/^\w+:\/\//, '').replace(/\/.*$/, '');
+    try {
+      const r = await fetch('/settings', { method: 'PUT', body: JSON.stringify({ arena: a && !a.includes(':') ? a + ':8080' : a }) });
+      if (r.status === 403) { $('#err').textContent = (await r.json()).error; return; }
+      if (!r.ok) throw 0; closeSheet(); toast('Saved.');
+    } catch { $('#err').textContent = 'That did not work. Type it like 192.168.1.20:8080, or leave it empty.'; }
+  };
+  $('#btnDemo').onclick = () => { location.href = demo ? location.pathname : '?demo'; };
+  $('#btnDemo').textContent = demo ? 'Leave demo' : 'Try demo';
+
+  // ---------- demo mode (fake Resolume) ----------
+  function demoThumb(id) {
+    const li = id % 5, ci = id % 11, h = (id * 47) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},80%,55%)"/><stop offset="1" stop-color="hsl(${(h + 70) % 360},70%,25%)"/></linearGradient></defs><rect width="160" height="90" fill="url(#g)"/><circle cx="${40 + ci * 13 % 80}" cy="45" r="${14 + li * 4}" fill="rgba(255,255,255,.25)"/></svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  function DemoSocket() {
+    const self = this; let nid = 1; const params = {};
+    const P = (value, extra = {}) => {
+      const valuetype = typeof value === 'boolean' ? 'ParamBoolean' : typeof value === 'number' ? 'ParamRange' : 'ParamString';
+      const p = { id: nid++, valuetype, value, ...extra }; params[p.id] = p; return p;
+    };
+    const fx = (name, ps) => ({ id: nid++, name, display_name: name, bypassed: P(false), params: ps });
+    const layerFx = [
+      [fx('Hue Rotate', { 'Hue Rotate': P(0, { min: 0, max: 1 }) })],
+      [fx('Blur', { Radius: P(0.2, { min: 0, max: 1 }) })],
+      [fx('Strobe', { Speed: P(0.5, { min: 0, max: 1 }), Brightness: P(1, { min: 0, max: 1 }),
+        Mode: P('Black/White', { valuetype: 'ParamChoice', options: ['Black/White', 'Colour', 'Random'] }) })],
+    ];
+    const timeline = max => { const playdirection = P('>', { valuetype: 'ParamChoice', options: ['<', '||', '>'] }); const position = P(0, { min: 0, max }); position.dir = playdirection; return { position, controls: { playdirection, speed: P(1, { min: 0, max: 10 }) } }; };
+    const names = ['Tunnel', 'Strobe', 'Particles', 'Logo', 'Glitch', 'Waves', 'Grid', 'Smoke'];
+    const NL = 3, NC = 8;
+    const c = {
+      name: P('Demo Set'), master: P(1, { min: 0, max: 1 }),
+      crossfader: { phase: P(0, { min: -1, max: 1 }) },
+      tempocontroller: { tempo: P(128, { min: 20, max: 500 }), tempo_tap: P(false, { valuetype: 'ParamEvent' }), tempo_resync: P(false, { valuetype: 'ParamEvent' }) },
+      video: { effects: [fx('Flash', { Amount: P(0, { min: 0, max: 1 }) }),
+        fx('Strobe', { Opacity: P(0, { min: 0, max: 1 }), Frequency: P(0.5, { min: 0, max: 1 }) }),
+        fx('Invert RGB', { Opacity: P(0, { min: 0, max: 1 }) }), fx('Shift RGB', { Opacity: P(0, { min: 0, max: 1 }) }),
+        fx('Stop Motion', { Opacity: P(0, { min: 0, max: 1 }) }), fx('Blur', { Opacity: P(0, { min: 0, max: 1 }) })] },
+      decks: [{ id: nid++, name: P('Intro'), selected: P(true) }, { id: nid++, name: P('Drop'), selected: P(false) }],
+      columns: Array.from({ length: NC }, (_, i) => ({ id: nid++, name: P(`Column ${i + 1}`), connected: P('Disconnected') })),
+      layers: Array.from({ length: NL }, (_, l) => ({
+        id: nid++, name: P(['Background', 'Visuals', 'Overlay'][l]), master: P(1, { min: 0, max: 1 }),
+        video: { opacity: P(1, { min: 0, max: 1 }), effects: layerFx[l] }, bypassed: P(false), solo: P(false),
+        transition: { duration: P(0, { min: 0, max: 10, view: { suffix: ' s' } }) },
+        clips: Array.from({ length: NC }, (_, i) => {
+          const has = (l * 3 + i) % 5 !== 4;
+          return { id: nid++, name: P(has ? names[(i + l * 2) % names.length] : ''), connected: P(has ? 'Disconnected' : 'Empty'), transport: has ? timeline(20000 + 15000 * i) : null };
+        }),
+      })),
+    };
+    const emit = o => setTimeout(() => self.onmessage && self.onmessage({ data: JSON.stringify(o) }), 10);
+    const upd = p => emit({ type: 'parameter_update', path: byId(p.id), id: p.id, value: p.value });
+    const set = (p, val) => { p.value = val; upd(p); };
+    const taps = [], back = new Map();
+    const fire = (L, clip) => L.clips.forEach(cl => { if (cl.connected.value !== 'Empty') set(cl.connected, cl === clip ? 'Connected' : 'Disconnected'); });
+    const col = one => c.columns.forEach(k => set(k.connected, k === one ? 'Connected' : 'Disconnected'));
+    this.readyState = 0;
+    setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); emit(c); }, 150);
+    this.close = () => { this.readyState = 3; };
+    this.send = raw => {
+      const m = JSON.parse(raw); const path = m.parameter || '';
+      const idm = path.match(/by-id\/(\d+)/), id = idm && +idm[1], p = params[id];
+      if (m.action === 'get' && p) { if (p.dir && p.dir.value !== '||') p.value = (p.value + 1000) % p.max; return upd(p); }
+      if (m.action === 'set' && p) {
+        if (p.options && typeof m.value === 'number') return set(p, p.options[m.value]);
+        if (m.letgo) { if (back.has(id)) set(p, back.get(id)); back.delete(id); return; }
+        if (m.release !== undefined) back.set(id, m.release); else back.delete(id);
+        return set(p, m.value);      // clicked on and off: the page itself says the value, that is enough here
+      }
+      if (m.action === 'black' && p) { if (m.from > 0.001) { back.set('b', m.from); return set(p, 0); } return set(p, back.get('b') || 1); }
+      if (m.action !== 'trigger' || m.value === false) return;
+      if (/clips\/by-id/.test(path)) c.layers.forEach(L => { const k = L.clips.find(x => x.id === id); if (k) fire(L, k); });
+      else if (/layers\/by-id.*clear/.test(path)) fire(c.layers.find(L => L.id === id), null);
+      else if (/columns\/by-id/.test(path)) { const i = c.columns.findIndex(k => k.id === id); col(c.columns[i]); c.layers.forEach(L => fire(L, L.clips[i])); }
+      else if (path.endsWith('disconnect-all')) { col(null); c.layers.forEach(L => fire(L, null)); }
+      else if (/decks\/by-id/.test(path)) { c.decks.forEach(d => set(d.selected, d.id === id));
+      } else if (p === c.tempocontroller.tempo_tap) {
+        const now = performance.now(); taps.push(now); while (taps.length > 4) taps.shift();
+        if (taps.length > 1 && now - taps[taps.length - 2] < 2000) {
+          const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+          set(c.tempocontroller.tempo, Math.round(60000 / iv * 100) / 100);
+        } else taps.splice(0, taps.length - 1);
+      }
+    };
+  }
+
+  // ---------- boot ----------
+  try { renderCustom(); } catch (e) { console.error(e); }
+  connect(); pullLayout();
+  if (!demo) setInterval(() => { if (document.visibilityState === 'visible') pullLayout(); }, 2500);
+})();
+</script>
+</body>
+</html>

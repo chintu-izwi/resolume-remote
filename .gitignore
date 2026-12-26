@@ -1,0 +1,6 @@
+# your own pages and settings
+layout.json
+layout.damaged-*.json
+layout-copies/
+remote.json
+*.tmp
