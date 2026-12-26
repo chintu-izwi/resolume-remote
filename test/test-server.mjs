@@ -9,14 +9,15 @@ import { fakeArena } from './fake-arena.mjs';
 
 const A = 8111, S = 8112, base = `http://127.0.0.1:${S}`;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-test-')), wait = ms => new Promise(r => setTimeout(r, ms));
-let bad = 0; const check = (ok, what) => { console.log((ok ? '  ok    ' : '  WRONG ') + what); if (!ok) bad++; };
+let bad = 0; const check = (ok, what, more = "") => { console.log((ok ? "  ok    " : "  WRONG ") + what + (ok ? "" : "  " + more)); if (!ok) bad++; };
 const until = async (fn, ms = 9000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(50); } return false; };
 
 let arena = fakeArena(A); await arena.ready;
 const L = { rev: 1, pages: [{ name: 'One', widgets: [] }] };
 fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify(L));
 fs.writeFileSync(path.join(dir, 'remote.json'), JSON.stringify({ pin: '123456', key: 'abc123' }));   // left over from 2.0, when there was a PIN
-const srv = spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replace(/%20/g, ' '), '--port', S, '--arena', `127.0.0.1:${A}`, '--data', dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+const start = () => spawn(process.execPath, [new URL('../server.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1').replace(/%20/g, ' '), '--port', S, '--arena', `127.0.0.1:${A}`, '--data', dir], { stdio: ['ignore', 'pipe', 'inherit'] });
+let srv = start();
 await until(() => fetch(base + '/').then(r => r.ok, () => false));
 
 // this PC's own Wi-Fi address counts as "another device"
@@ -43,6 +44,28 @@ try {
   const q = await phone(); await until(() => q.comp);
   q.say({ action: 'set', parameter: byId(master), value: 0, release: 1 }); q.say({ action: 'set', parameter: byId(master), value: 0.5 }); await wait(200); q.ws.close(); await wait(500);
   check(master.value === 0.5, 'a normal fader move is not taken back when the phone leaves');
+
+  // 2.3: a hold always ends, whatever goes away
+  const near = (a, b) => Math.abs(a - b) < 1e-6, black = (secs = 0) => ({ action: 'black', parameter: byId(master), from: master.value, secs });
+  let h = await phone(); await until(() => h.comp);
+  const letgo = { action: 'set', parameter: byId(strobe), letgo: true, on: 1, value: 0 };
+  h.say({ action: 'set', parameter: byId(strobe), value: 1, release: 0 }); await until(() => strobe.value === 1); arena.dropLines(); await wait(150); h.say(letgo);
+  check(strobe.value === 1 && await until(() => strobe.value === 0, 4000), 'STROBE let go while the line to Arena is down: it stops when the line is back');
+  h.say({ action: 'set', parameter: byId(strobe), value: 1, release: 0 }); await until(() => strobe.value === 1); arena.dropLines(); h.say(letgo); arena.set(strobe, 0.3); await wait(2200);
+  check(strobe.value === 0.3, '... but a level someone set in Arena meanwhile stays', strobe.value);
+  arena.set(strobe, 0); h.say({ action: 'set', parameter: byId(strobe), value: 1, release: 0 }); await until(() => strobe.value === 1); srv.kill(); await wait(300); srv = start(); await until(() => fetch(base + '/').then(r => r.ok, () => false));
+  h = await phone(); h.say(letgo); check(await until(() => strobe.value === 0, 3000), 'STROBE held while this server is closed and started again: it stops'); await until(() => h.comp);
+  arena.set(master, 0.6); h.say(black()); await until(() => master.value === 0); h.say({ action: 'set', parameter: byId(master), letgo: true, on: 0, value: 0.6 }); await wait(300);
+  check(master.value === 0, 'a late let go of BLACKOUT does not undo a fade to black');
+
+  // 2.3: fade to black goes by the real level
+  await wait(1100); arena.set(master, 0.8); h.say(black()); check(await until(() => master.value === 0, 1000), 'brought back in Arena itself, then fade to black: black at the first tap', master.value);
+  await wait(1100); h.say(black()); check(await until(() => near(master.value, 0.8), 1000), '... and back to 80%', master.value);
+  h.say({ ...black(), from: 0 }); await wait(150); check(master.value === 0, 'a quick second tap, before the phone heard the level: black again', master.value);
+  await wait(1100); arena.set(master, 0.6); h.say({ action: 'set', parameter: byId(master), value: 0, keep: 0.6 }); await until(() => master.value === 0); h.say(black());
+  check(await until(() => near(master.value, 0.6), 1000), 'BLACKOUT clicked on at 60%, then brought back: 60%', master.value);
+  h.say(black(1)); await wait(400); h.say(black(1)); check(master.value > 0.05 && await until(() => near(master.value, 0.6), 2000), 'fade turned round halfway: back to 60%', master.value);
+  h.ws.close(); arena.set(master, 0.5); await wait(400);
 
   const idle = [1, 2, 3].map(() => net.connect(S, '127.0.0.1')); await wait(200); const t0 = Date.now(); await fetch(base + '/'); const ms = Date.now() - t0;
   check(ms < 500, `three silent connections do not hold up the page (${ms} ms)`); idle.forEach(s => s.destroy());

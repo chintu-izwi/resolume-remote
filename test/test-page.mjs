@@ -119,6 +119,18 @@ try {
   await press(1, await w('TAP')); await wait(120); check(sent(m => m.parameter.includes(String(arena.top.tempocontroller.tempo_tap.id)) && m.value) === 1, 'TAP counts on the touch itself'); await lift(1);
 
   }
+  if (part === 1) {
+  // 2.3: a page wider than the phone is swiped, a page that fits starts clips on the touch itself
+  await pageTab(0); await wait(200); arena.log.length = 0; await press(1, await w('D1 L1 C1')); await wait(100); check(fired().length === 1, 'a page that fits: the clip starts on the touch'); await lift(1); await wait(150);
+  const l3 = pagesNow(); l3.rev = 9; l3.pages.push({ name: 'Wide', cols: 10, rows: 6, widgets: Array.from({ length: 10 }, (_, i) => P(i + 1, 1, 1, 1, { type: 'clip', layer: 1, clip: i + 1 })) });
+  await fetch(base + 'layout.json', { method: 'PUT', headers: { 'x-base-rev': String(pagesNow().rev) }, body: JSON.stringify(l3) }); await until(() => js(`document.querySelectorAll('#pages .chip').length === 3`)); await pageTab(2); await wait(200);
+  arena.log.length = 0; const c5 = await w('D1 L1 C5'); await press(1, c5); await slide(1, c5[0] - 130, c5[1]); await lift(1); await wait(200);
+  check(fired().length === 0 && await js(`document.querySelector('#device').scrollLeft`) > 50, 'swiping a wide page scrolls it and starts nothing', JSON.stringify(fired()));
+  await tap(await w('D1 L1 C5')); check(await until(() => fired().length === 1, 1000), '... and a tap there still starts the clip');
+  // 2.3: the black window closed while STROBE is held
+  await pageTab(0); await wait(200); await press(1, await w('STROBE')); await until(() => strobe().value === 1); srv.kill(); await lift(1); await wait(300); srv = startServer();
+  check(strobe().value === 1 && await until(() => strobe().value === 0, 9000), 'Start Remote closed while STROBE is held, opened again: STROBE stops', strobe().value);
+  }
   if (part === 2) {
   // 3, 7: grid and sliders
   await tab('clips'); await wait(200); await shot('clips');
@@ -158,12 +170,18 @@ try {
   await tab('custom'); await pageTab(1); await wait(200); await shot('mixer');
   const small = () => js(`[...document.querySelectorAll('#cgrid .w')].map(e => e.getBoundingClientRect()).filter(r => r.width < 43.5 || r.height < 43.5).length`);
   check(await small() === 0, 'ten layers on a phone: every button is a fingertip wide'); check(await js(`document.querySelector('#device').scrollWidth > document.querySelector('#device').clientWidth && document.documentElement.scrollWidth <= innerWidth`), '... and the page scrolls sideways');
+  // 2.3: Arena hangs without closing the line
+  await wait(1200); arena.freeze(true); check(await until(() => js(`document.querySelector('#bar').textContent.includes('HANGS') && document.body.classList.contains('off')`), 7000), 'Arena hangs: a red line says so');
+  arena.freeze(false); check(await until(() => js(`!document.body.classList.contains('off')`), 3000), '... and it goes away when Arena is back');
   await size(740, 340); await wait(300); await shot('sideways'); check(await small() === 0, 'phone on its side: big enough too'); await size(390, 760); await pageTab(0); await wait(200);
 
   }
   if (part === 3) {
   // 22: demo keeps its hands off
   await go(base + '?demo'); await tab('custom'); await js(`document.querySelector('#btnEdit').click(); document.querySelector('#pgStarter').click(); document.querySelector('#galAll').click()`); await wait(900);
+  await js(`document.querySelector('#btnEdit').click()`); const names = await js(`[...document.querySelectorAll('#pages .chip')].map(e => e.textContent)`), mess = [];
+  for (let i = 2; i < names.length; i++) { await pageTab(i); await wait(60); mess.push(...await js(`(() => { const r = [...document.querySelectorAll('#cgrid .w')].map(e => [e.innerText.trim().split('\\n').pop(), e.getBoundingClientRect()]); return r.flatMap(([a, p], i) => r.slice(i + 1).filter(([, q]) => p.x + 3 < q.right && q.x + 3 < p.right && p.y + 3 < q.bottom && q.y + 3 < p.bottom).map(([b]) => ${JSON.stringify(names[i])} + ': ' + a + ' / ' + b)); })()`)); }
+  check(names.length === 9 && mess.length === 0, 'gallery pages: nothing lies on top of something else', mess.join('; ')); await js(`document.querySelector('#btnEdit').click()`);
   check(await js(`document.querySelectorAll('#pages .chip').length`) === 9 && JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'), 'utf8')).pages.length === 2, 'the demo adds pages for itself only'); await shot('demo'); await go(); await tab('custom'); await wait(200);
   check(await js(`document.querySelectorAll('#pages .chip').length`) === 2, '... and they are gone afterwards');
 

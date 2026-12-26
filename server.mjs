@@ -136,40 +136,59 @@ const server = http.createServer(async (req, res) => {
 // ---------- fades run here, so they stay smooth and finish even when the phone leaves ----------
 const fades = new Map(), before = new Map();   // parameter -> running fade; parameter -> its level before it went to black
 const kept = new Map();                        // parameter clicked on (not held) -> the value to go back to; every phone can click it off again
-const stopFade = p => { clearInterval(fades.get(p)?.timer); fades.delete(p); };
+const ended = new Map();                       // parameter -> where the last fade ended and when; a phone hears that a moment later
+const owed = new Map();                        // parameter -> a hold that ended while Arena could not hear it
+const stopFade = p => { clearInterval(fades.get(p)?.timer); fades.delete(p); ended.delete(p); };
 function black(p, from, secs, put) {   // to black, or back to where it was
-  const f = fades.get(p), back = before.has(p) || from <= 0.001, to = back ? before.get(p) ?? 1 : 0;
+  const f = fades.get(p), e = ended.get(p);
+  if (f) from = f.now; else if (e && Date.now() - e.at < 1000) from = e.level;
+  // only the real level counts: the picture may have been brought back in Arena itself since the last fade
+  const back = f ? before.has(p) : from <= 0.001, held = [...links].find(l => l.held.has(p))?.held.get(p).back.value;
+  const to = back ? held ?? kept.get(p) ?? before.get(p) ?? 1 : 0;
   if (back) before.delete(p); else before.set(p, f ? f.to : from);
-  stopFade(p);
-  const t0 = Date.now(), step = () => {
+  kept.delete(p); stopFade(p);
+  const t0 = Date.now(), run = { to, now: from }, step = () => {
     const k = secs > 0 ? Math.min(1, (Date.now() - t0) / (secs * 1000)) : 1;
-    put(from + (to - from) * k); if (k >= 1) stopFade(p);
+    put(run.now = from + (to - from) * k); if (k >= 1) { stopFade(p); ended.set(p, { level: to, at: Date.now() }); }
   };
-  fades.set(p, { to, timer: setInterval(step, 40) }); step();
+  run.timer = setInterval(step, 40); fades.set(p, run); step();
 }
 
 // ---------- one line to Arena for every phone ----------
 const links = new Set();
 attachWebSocketServer(server, phone => {
   let arena = null, up = false, timer = 0, gone = false, fading = 0;
-  const held = new Map();   // what this phone is holding right now -> the message that lets it go
+  const held = new Map();   // what this phone is holding right now -> { on: the value it holds, back: the message that lets it go }
   const delays = [];        // how long the last messages were on the way (only compared with each other: the clocks differ)
   const put = o => { if (up) arena.send(JSON.stringify(o)); };
+  const ask = p => put({ action: 'get', parameter: p });
   const tell = async () => { const why = await whyNot(); if (!up && !gone) phone.sendJson({ type: 'rr', arena: false, why, at: arenaAddress() }); };
   const open = () => {
     clearTimeout(timer); if (gone) return;
     const ws = arena = new WebSocket(`ws://${arenaAddress()}/api/v1`);
-    ws.onopen = () => { if (ws !== arena) return ws.close(); up = true; };
+    ws.onopen = () => { if (ws !== arena) return ws.close(); up = true; for (const [p, h] of owed) if (h.back.action === 'set') ask(p); else { owed.delete(p); put(h.back); } };
     ws.onmessage = e => {
       if (ws !== arena || typeof e.data !== 'string') return;
+      if (owed.size) settle(parse(e.data));
       if (phone.socket.writableLength > 2e7) return phone.socket.destroy();   // a phone that can not keep up starts again
       phone.sendText(e.data);
     };
     ws.onerror = () => {};
-    ws.onclose = () => { if (ws !== arena) return; up = false; held.clear(); if (!gone) { tell(); timer = setTimeout(open, 1500); } };
+    ws.onclose = () => { if (ws !== arena) return; up = false; if (!gone) { tell(); timer = setTimeout(open, 1500); } };
   };
   const elsewhere = p => [...links].find(l => l.held !== held && l.held.has(p))?.held.get(p);   // another phone holds the same thing
-  const release = p => { const back = held.get(p); held.delete(p); if (back && !elsewhere(p)) put(back); };
+  // Lets go. When Arena can not hear it now, or this server was started again since (then "late" is what the phone remembers), it is owed.
+  const release = (p, late) => {
+    const h = held.get(p) || late, sure = held.has(p) && up && arena.readyState === 1; held.delete(p);
+    if (!h || elsewhere(p)) return;
+    if (sure) return put(h.back);
+    owed.set(p, h); ask(p);
+  };
+  // Arena tells the value of something owed: put it back only when it is still on, and not when someone made it black on purpose.
+  const settle = m => {
+    const p = '/parameter/by-id/' + m?.id, h = owed.get(p); if (!h || m.value === undefined) return;
+    owed.delete(p); if ((m.value === h.on || Math.abs(m.value - h.on) < 1e-4) && !kept.has(p) && !before.has(p) && !elsewhere(p)) put(h.back);
+  };
   const letGo = () => { for (const p of [...held.keys()]) release(p); };
   const link = { held, again() { letGo(); const old = arena; arena = null; up = false; old?.close(); open(); } };
   links.add(link);
@@ -180,23 +199,24 @@ attachWebSocketServer(server, phone => {
     const msg = parse(text); if (!msg || typeof msg !== 'object') return;
     let late = false;
     if (typeof msg.t === 'number') { delays.push(Date.now() - msg.t); if (delays.length > 30) delays.shift(); late = delays.at(-1) - Math.min(...delays) > 1500; }
-    if (msg.action === 'ping') return phone.sendJson({ type: 'rr', pong: true, arena: up });
-    if (typeof msg.parameter !== 'string' || !up) return;
+    if (msg.action === 'ping') return phone.sendJson({ type: 'rr', pong: true, n: msg.n, arena: up });
+    if (typeof msg.parameter !== 'string') return;
     const { action, parameter: p, value } = msg;
+    if (msg.letgo) return release(p, action === 'set' && value !== undefined ? { on: msg.on, back: { action, parameter: p, value } } : undefined);
+    if (!up) { if (action === 'trigger' && value === false) release(p); return; }
     if (/^(subscribe|unsubscribe|get)$/.test(action)) return put({ action, parameter: p });
-    if (msg.letgo) return release(p);
     if (action === 'trigger' && value === false) { held.delete(p); return put({ action, parameter: p, value }); }
     if (late) return phone.sendJson({ type: 'rr', late: true });   // a tap that was stuck in bad Wi-Fi must not change the wall seconds later
     if (action === 'black') { const secs = Math.max(0, Math.min(30, +msg.secs || 0)); fading = Date.now() + secs * 1000; return black(p, Math.max(0, Math.min(1, +msg.from || 0)), secs, v => put({ action: 'set', parameter: p, value: v })); }
     if (action === 'set') {
       stopFade(p); if (msg.release === undefined) { before.delete(p); held.delete(p); }
-      else held.set(p, elsewhere(p) || { action, parameter: p, value: msg.release });
+      else { owed.delete(p); held.set(p, elsewhere(p) || { on: value, back: { action, parameter: p, value: msg.release } }); }
       if (msg.keep !== undefined) kept.set(p, msg.keep);
       const to = msg.back && kept.has(p) ? kept.get(p) : value;
       if (msg.keep === undefined && msg.release === undefined) kept.delete(p);
       return put({ action, parameter: p, value: to });
     }
-    if (action === 'trigger') { if (value === true) held.set(p, { action, parameter: p, value: false }); return put(value === undefined ? { action, parameter: p } : { action, parameter: p, value }); }
+    if (action === 'trigger') { if (value === true) held.set(p, { back: { action, parameter: p, value: false } }); return put(value === undefined ? { action, parameter: p } : { action, parameter: p, value }); }
   });
   phone.on('close', () => {
     if (gone) return; gone = true; clearTimeout(timer); clearInterval(watch);

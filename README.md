@@ -29,7 +29,7 @@ Switch the phone's Auto-Lock off during a show.
 | **📺** | Live picture of the output |
 
 - STROBE and BLACKOUT let go by themselves about 2 seconds after a phone loses the Wi-Fi. A **Click** switch makes them stay on instead.
-- A red line on top means taps do nothing, and says why.
+- A red line on top means taps do nothing, and says why, also when Arena hangs.
 
 ## Safety
 
@@ -38,6 +38,12 @@ Switch the phone's Auto-Lock off during a show.
 ## Port 8080 is already used
 
 Give Arena another port in **Preferences > Webserver > Port**, for example 8082. The remote finds it by itself.
+
+## Versions
+
+**2.3** (26 December 2026): STROBE and BLACKOUT also let go when the server is closed or the line to Arena drops. Fade to black goes by the real level. Swiping a wide page starts no clips. The All-in-one page is fixed. A red line when Arena hangs.
+
+Known faults, next to be fixed: a phone can jump to another page when someone deletes one, Duplicate puts the copy on top of the original, a wrong Arena address typed on the PC crashes the server, and very quick taps on +1 BPM can get lost.
 
 ## Tests
 

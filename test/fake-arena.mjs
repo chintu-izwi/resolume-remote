@@ -53,8 +53,11 @@ export function fakeArena(port, { layers: NL = 10, columns: NC = 20 } = {}) {
       if ((x = path.match(/^\/composition\/decks\/by-id\/(\d+)\/select$/))) { deck = decks.find(k => k.id === +x[1]); decks.forEach(k => k.selected.value = k === deck); return pushComp(); }
     });
   });
+  let stuck = 0;   // Arena hangs: it hears nothing and says nothing, but the line stays open
+  const freeze = on => { clearInterval(stuck); for (const c of wss.clients) on ? c.socket.pause() : c.socket.resume(); if (on) stuck = setInterval(() => { for (const c of wss.clients) c.lastSeen = Date.now(); }, 200); };
   const ready = new Promise(ok => server.listen(port, '127.0.0.1', ok));
   return { ready, log, comp, pushComp, top, layers, decks, columns, groups, rows: () => deck._rows, set, clients: wss.clients,
+    freeze, dropLines() { for (const c of wss.clients) c.socket.destroy(); },
     selectDeck(i) { deck = decks[i]; decks.forEach(k => k.selected.value = k === deck); pushComp(); },
-    stop: () => new Promise(ok => { clearInterval(clockwork); for (const c of wss.clients) c.socket.destroy(); server.close(ok); server.closeAllConnections(); }) };
+    stop: () => new Promise(ok => { clearInterval(clockwork); clearInterval(stuck); for (const c of wss.clients) c.socket.destroy(); server.close(ok); server.closeAllConnections(); }) };
 }

@@ -451,27 +451,30 @@
   const dragging = new Set();        // param ids currently held by the user
 
   const lineOK = () => !!ws && ws.readyState === 1 && (demo || Date.now() - heard < QUIET);
-  const live = () => lineOK() && up && !!comp;
+  const live = () => lineOK() && up && !!comp && !frozen();
+  // Arena can hang without closing the line. It is asked for its master level every second; the check only counts once it has answered that.
+  let spoke = 0, answers = false;
+  const frozen = () => answers && Date.now() - spoke > 4000;
 
   function connect() {
     clearTimeout(retry);
     if (ws) { const old = ws; ws = null; old.onclose = old.onmessage = old.onopen = null; try { old.close(); } catch {} }
-    subscribed.clear(); up = false; letAllGo();
+    subscribed.clear(); up = answers = false; letAllGo();
     if (!demo && !served) return paintLink();
     const w = ws = demo ? new DemoSocket() : new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`);
     heard = Date.now();
-    w.onopen = () => { heard = Date.now(); paintLink(); };
+    w.onopen = () => { heard = Date.now(); owed.splice(0).forEach(x => letgo(x.o)); paintLink(); };
     w.onmessage = ev => { heard = Date.now(); let m; try { m = JSON.parse(ev.data); } catch { return; } onMessage(m); };
     w.onerror = () => {};
     w.onclose = () => { up = false; letAllGo(); paintLink(); retry = setTimeout(connect, 1500); };
     paintLink();
   }
   setInterval(() => {
-    if (ws && !demo && ws.readyState === 1) ws.send(JSON.stringify({ action: 'ping', t: Date.now() }));
+    if (ws && !demo && ws.readyState === 1) { ws.send(JSON.stringify({ action: 'ping', n: ++pings, t: Date.now() })); if (up && comp && comp.master) ws.send(JSON.stringify({ action: 'get', parameter: byId(comp.master.id) })); }
     if (!demo && ws && Date.now() - heard > 8000 && document.visibilityState === 'visible') connect();   // looks open, but nothing comes back
     paintLink();
   }, 1000);
-  const wake = () => { if (document.visibilityState === 'visible' && !lineOK()) connect(); };
+  const wake = () => { answers = false; if (document.visibilityState === 'visible' && !lineOK()) connect(); };   // asleep: old silence says nothing
   ['visibilitychange', 'pageshow', 'online'].forEach(e => (e === 'visibilitychange' ? document : window).addEventListener(e, wake));
 
   function linkText() {
@@ -482,6 +485,7 @@
     if (!lineOK()) return ['bad', 'NOT CONNECTED: taps do nothing. Is Start Remote open on the PC, and is this phone on the same Wi-Fi?'];
     if (why === 'other') return ['bad', `RESOLUME NOT FOUND: another program (REAPER?) is using its address ${at}. Tap for help.`];
     if (why === 'closed') return ['bad', 'RESOLUME IS NOT ANSWERING: taps do nothing. Is Arena open on the PC? Tap for help.'];
+    if (up && comp) return ['bad', 'RESOLUME HANGS: it does not answer, taps do nothing. Look at the PC. This goes away by itself when Arena is back.'];
     return ['wait', 'Waiting for Resolume…'];
   }
   function paintLink() {
@@ -495,6 +499,9 @@
 
   function send(o) { if (!live()) return false; ws.send(JSON.stringify(demo ? o : { ...o, t: Date.now() })); return true; }
   const say = o => send(o) || noLink();          // something the user did: when it can not be sent, they see it
+  // Letting go is never lost: it is kept until the server answered a later ping, and sent again when the line is back, also to a server that was started again.
+  let owed = [], pings = 0;
+  const letgo = o => { if (!demo) owed.push({ o, n: pings + 1 }); if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const byId = id => '/parameter/by-id/' + id;
   const buzz = () => { if (navigator.vibrate) navigator.vibrate(12); };
   // p.also: more parameters that follow along (e.g. one fader setting the transition time of every layer)
@@ -504,7 +511,7 @@
     return true;
   }
   const down = path => say({ action: 'trigger', parameter: path, value: true }) && (buzz(), true);
-  const upAgain = path => send({ action: 'trigger', parameter: path, value: false });
+  const upAgain = path => letgo({ action: 'trigger', parameter: path, value: false });
   const trigger = path => down(path) && upAgain(path);                                     // a short click
   const choose = path => say({ action: 'trigger', parameter: path }) && (buzz(), true);    // deck select and layer clear have no "let go"
   function listen(p, fn) {   // hear answers about it, without asking Resolume to keep sending
@@ -524,10 +531,12 @@
 
   function onMessage(m) {
     if (m.type === 'rr') {
+      if (m.pong) owed = owed.filter(x => x.n > m.n);
       if (m.arena === false) { up = false; why = m.why || why; at = m.at || at; }
       if (m.late && Date.now() - late > 1500) { late = Date.now(); toast('Bad Wi-Fi: that tap came too late and was skipped.'); }
       return paintLink();
     }
+    spoke = Date.now(); if (m.type === 'parameter_get') answers = true;
     if (m.type === 'parameter_update' || m.type === 'parameter_subscribed' || m.type === 'parameter_set' || m.type === 'parameter_get') {
       // Resolume answers with a name-style path ("/composition/video/effects/blur/opacity"), so match on the id
       const path = m.id != null ? byId(m.id) : m.path;
@@ -561,16 +570,16 @@
   // Hold buttons. The server keeps the value to go back to, so it can also let go when this phone disappears.
   const holds = new Map(), rest = new Map();   // finger -> what it holds; "parameter:on value" -> last value that was not the on value
   function holdStart(key, el, p, kind, onV, offV) {
-    const back = rest.get(p.id + ':' + onV);
-    if (!(kind === 'event' ? say({ action: 'trigger', parameter: byId(p.id), value: true }) : say({ action: 'set', parameter: byId(p.id), value: onV, release: back === undefined ? offV : back }))) return;
-    holds.set(key, { el, p, kind }); el.classList.add('held'); buzz();
+    const was = rest.get(p.id + ':' + onV), back = was === undefined ? offV : was;
+    if (!(kind === 'event' ? say({ action: 'trigger', parameter: byId(p.id), value: true }) : say({ action: 'set', parameter: byId(p.id), value: onV, release: back }))) return;
+    holds.set(key, { el, p, kind, onV, back }); el.classList.add('held'); buzz();
   }
   function holdEnd(key) {
     const h = holds.get(key); if (!h) return;
     holds.delete(key);
     if (![...holds.values()].some(o => o.el === h.el)) h.el.classList.remove('held');
     if ([...holds.values()].some(o => o.p.id === h.p.id)) return;     // another finger still holds it
-    send(h.kind === 'event' ? { action: 'trigger', parameter: byId(h.p.id), value: false } : { action: 'set', parameter: byId(h.p.id), letgo: true });
+    letgo(h.kind === 'event' ? { action: 'trigger', parameter: byId(h.p.id), value: false } : { action: 'set', parameter: byId(h.p.id), letgo: true, on: h.onV, value: h.back });
   }
   function letAllGo() { for (const k of [...holds.keys()]) holdEnd(k); }
 
@@ -579,7 +588,7 @@
     let id = null, x = 0, y = 0;
     const stop = e => { if (e.pointerId !== id) return false; id = null; if (end) end(e); return true; };
     el.onpointerdown = e => { if (id !== null || e.button) return; id = e.pointerId; x = e.clientX; y = e.clientY; try { el.setPointerCapture(id); } catch {} if (start) start(e); };
-    el.onpointerup = e => { const near = Math.hypot(e.clientX - x, e.clientY - y) < 16; if (stop(e) && tap && near) tap(); };
+    el.onpointerup = e => { const near = Math.hypot(e.clientX - x, e.clientY - y) < 16; if (stop(e) && tap && near) tap(e); };
     el.onpointercancel = stop;
     const keyed = () => { if (tap) tap(); else { if (start) start({ pointerId: 'key' }); if (end) end({}); } };
     el.onclick = e => { if (e.detail === 0) keyed(); };                // keyboard and screen readers click without a finger
@@ -920,7 +929,8 @@
   const widgets = () => layout.pages[page].widgets;
   const pg = () => layout.pages[page];
   const cols = () => pg().cols || 4;
-  const fitW = w => (w === 4 ? cols() : Math.min(w, cols()));   // "4" in the size tables means full width
+  const fitW = w => (w === 4 ? cols() : Math.min(w, cols()));   // only for the size tables below TYPES: there "4" means full width
+  const span = w => Math.min(w.w || 1, cols());                 // how wide a control on this page is
 
   // --- sync: the PC keeps one shared layout.json, so a page made on the laptop appears on the phone ---
   // "base" is the last version both sides had. Changes not on the PC yet stay marked "unsent", also after closing the page.
@@ -1187,6 +1197,7 @@
 
   // "Rows: N (fit screen)" pages fill the screen exactly, like TouchOSC. No square gets smaller than a fingertip: then the page scrolls.
   const FINGER = 44;
+  let tooTall = false;
   function fitGrid() {
     const grid = $('#cgrid'), gap = cols() > 6 ? 4 : 8;
     grid.style.setProperty('--minw', editing ? 0 : cols() * FINGER + (cols() - 1) * gap + 24 + 'px');
@@ -1195,7 +1206,8 @@
     if (document.body.classList.contains('designer')) h = $('#device').clientHeight - 16;
     else h = window.innerHeight - (grid.getBoundingClientRect().top + window.scrollY) -
       (document.body.classList.contains('perf') ? 46 : $('.dock').offsetHeight + 10);
-    grid.style.height = Math.max(pg().rows * FINGER + (pg().rows - 1) * gap, h) + 'px';
+    const least = pg().rows * FINGER + (pg().rows - 1) * gap;
+    tooTall = least > h; grid.style.height = Math.max(least, h) + 'px';
   }
   window.addEventListener('resize', () => {
     if (document.body.classList.contains('designer') !== (editing && window.innerWidth >= 1000)) renderCustom(); else fitGrid();
@@ -1219,7 +1231,7 @@
     });
   }
   const overlaps = (i, x, y, w, h) => widgets().some((o, j) => j !== i && o.x && o.y &&
-    x < o.x + fitW(o.w || 1) && o.x < x + w && y < o.y + (o.h || 1) && o.y < y + h);
+    x < o.x + span(o) && o.x < x + w && y < o.y + (o.h || 1) && o.y < y + h);
 
   function enableArrange(el, i) {
     let start = null, mode = 'move', m = null, orig = null, moved = false, next = null;
@@ -1237,7 +1249,7 @@
       if (!moved) {
         moved = true; pinAll(); m = cellMetrics();
         const w = widgets()[i];
-        orig = { x: w.x, y: w.y, w: fitW(w.w || 1), h: w.h || 1 };
+        orig = { x: w.x, y: w.y, w: span(w), h: w.h || 1 };
         el.classList.add('dragging');
       }
       const n = cols(), rows = pg().rows;
@@ -1270,7 +1282,7 @@
     const el = document.createElement('div');
     el.className = 'w t-' + w.type;
     el.dataset.i = i;
-    const W = fitW(w.w || 1);
+    const W = span(w);
     el.style.gridColumn = w.x ? `${Math.min(w.x, cols() - W + 1)} / span ${W}` : `span ${W}`;
     el.style.gridRow = w.y ? `${w.y} / span ${w.h || 1}` : `span ${w.h || 1}`;
     el.style.setProperty('--c', w.color || COLORS[0]);
@@ -1284,8 +1296,11 @@
     const launch = (p, ok = () => true) => {
       if (editing) return;
       if (!pg().rows) return act(() => { if (ok()) trigger(p); });
-      let sent = false;
-      press(el, { start: () => { sent = ok() && down(p); }, end: () => { if (sent) upAgain(p); sent = false; } });
+      // a page too big for this screen is swiped with the same finger: there it waits for a real tap
+      const swiped = () => tooTall || $('#device').scrollWidth > $('#device').clientWidth + 1;
+      let sent = false, waits = false;
+      press(el, { start: () => { waits = swiped(); sent = !waits && ok() && down(p); }, end: () => { if (sent) upAgain(p); sent = false; },
+        tap: e => { if ((!e || waits) && ok()) trigger(p); } });      // no e: the keyboard
     };
     switch (w.type) {
       case 'clip': {
