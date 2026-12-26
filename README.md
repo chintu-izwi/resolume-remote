@@ -6,7 +6,7 @@ Made by **Chintu** ([@chintu-izwi](https://github.com/chintu-izwi)).
 
 ![Clips](docs/clips.png)
 
-> **Early version.** It passes its tests on a pretend Arena, but this version has not been proven in a real show yet. Try it with your own set before you trust it, and please [tell me](https://github.com/chintu-izwi/resolume-remote/issues) how it went.
+> **Works with my own Arena.** The newest parts (live picture, time left, the Hold / Click switch) are still fresh, so try it with your own set before a show, and please [tell me](https://github.com/chintu-izwi/resolume-remote/issues) how it went.
 
 ## Start (Windows)
 
